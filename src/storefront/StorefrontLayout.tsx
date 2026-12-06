@@ -11,6 +11,7 @@ import { LOGO_URL } from './types';
 const NAV = [
   { to: '/', label: 'Home' },
   { to: '/order', label: 'Order Online' },
+  { to: '/catering', label: 'Catering' },
   { to: '/blog', label: 'Blog' },
   { to: '/contact', label: 'Contact' },
 ];
