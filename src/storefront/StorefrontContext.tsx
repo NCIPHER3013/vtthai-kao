@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useMemo, useState } from 'react';
+import { DELIVERY_ENABLED } from '../../shared/onlineDelivery';
 import type { Product } from '../lib/supabase';
 import { DEFAULT_ONLINE_CONFIG, type OnlineOrderingConfig } from '../lib/onlineOrdering';
 import { CartLine, SelectedOption, StoreCustomer, StoreMode, TableInfo, optionPrice, productPrice } from './types';
@@ -49,7 +50,7 @@ function repriceLine(line: CartLine, mode: StoreMode): CartLine {
 }
 
 export function StorefrontProvider({ children }: { children: React.ReactNode }) {
-  const [mode, setModeState] = useState<StoreMode>('delivery');
+  const [mode, setModeState] = useState<StoreMode>(DELIVERY_ENABLED ? 'delivery' : 'takeaway');
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [table, setTable] = useState<TableInfo | null>(null);
@@ -61,8 +62,9 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
   const [fulfilment, setFulfilment] = useState<Fulfilment>({ when: 'asap', scheduledFor: null });
 
   const setMode = (m: StoreMode) => {
-    setModeState(m);
-    setCart((prev) => prev.map((l) => repriceLine(l, m)));
+    const allowedMode = m === 'delivery' && !DELIVERY_ENABLED ? 'takeaway' : m;
+    setModeState(allowedMode);
+    setCart((prev) => prev.map((l) => repriceLine(l, allowedMode)));
   };
 
   const addToCart = (product: Product, options: SelectedOption[], qty: number, unitPrice: number) => {

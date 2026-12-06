@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { ShoppingBag, Minus, Plus, X, Loader2, ArrowLeft, Clock, MapPin, MessageSquare, AlertTriangle, RefreshCw, CheckCircle2, User, Star } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { DELIVERY_ENABLED } from '../../../shared/onlineDelivery';
 import { Product, CartItem, CustomizationOption } from '../../types';
 import { fetchCustomerByEmail, createCustomer } from '../../lib/api/customers';
 import { calculateProductAvailability } from '../../lib/inventoryUtils';
@@ -740,12 +741,12 @@ export default function WebstorePage() {
               >
                 Pickup
               </button>
-              <button
+              {DELIVERY_ENABLED && <button
                 onClick={() => setOrderType('delivery')}
                 className={`text-[10px] uppercase font-bold tracking-wider px-4 py-1.5 rounded-full transition-colors ${orderType === 'delivery' ? 'bg-theme-accent text-black shadow-sm' : 'text-theme-ink-dim hover:text-theme-ink'}`}
               >
                 Delivery
-              </button>
+              </button>}
             </div>
           )}
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bike, Store, Clock, CalendarClock, Info } from 'lucide-react';
+import { DELIVERY_ENABLED } from '../../shared/onlineDelivery';
 import { buildSlots, describeHours, formatDayLabel, formatHM, formatTime, getOpenStatus, zonedParts, zonedToUtc } from '../lib/onlineOrdering';
 import { useStorefront } from './StorefrontContext';
 import { formatAUD } from './types';
@@ -133,14 +134,14 @@ export default function OrderingPanel({ hasLunchProducts }: { hasLunchProducts: 
       <div className="mt-6 grid gap-7 md:grid-cols-2">
         <div>
           <StepTitle n={1}>How would you like it?</StepTitle>
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <button type="button" onClick={() => setMode('delivery')} className={`${tileBase} ${mode === 'delivery' ? tileOn : tileOff}`}>
+          <div className={`mt-3 grid gap-3 ${DELIVERY_ENABLED ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {DELIVERY_ENABLED && <button type="button" onClick={() => setMode('delivery')} className={`${tileBase} ${mode === 'delivery' ? tileOn : tileOff}`}>
               <Bike className="h-5 w-5 text-[color:var(--vt-accent)]" />
               <div className="mt-2 text-sm font-semibold">Delivery</div>
               <div className="mt-0.5 text-[11px] text-[color:var(--vt-muted)]">
                 {formatAUD(cfg.delivery_fee)} · free over {formatAUD(cfg.free_delivery_threshold)}
               </div>
-            </button>
+            </button>}
             <button type="button" onClick={() => setMode('takeaway')} className={`${tileBase} ${mode === 'takeaway' ? tileOn : tileOff}`}>
               <Store className="h-5 w-5 text-[color:var(--vt-accent)]" />
               <div className="mt-2 text-sm font-semibold">Pick up</div>

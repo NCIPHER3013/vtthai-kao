@@ -8,6 +8,10 @@ import { calculateProductAvailability } from '../lib/inventoryUtils';
 import type { Product, SubRecipeIngredient } from '../lib/supabase';
 import { useStorefront } from './StorefrontContext';
 import ProductModal from './ProductModal';
+import { isComboOnlyPlaceholder } from './lunchCombo';
+import MenuFoodGallery from './MenuFoodGallery';
+import { productImageUrl } from './productMedia';
+import { DELIVERY_ENABLED } from '../../shared/onlineDelivery';
 import { formatHM, formatScheduled, resolveOnlineConfig } from '../lib/onlineOrdering';
 import OrderingPanel from './OrderingPanel';
 import { CustomizationGroupRaw, formatAUD, isCustomerFacing, productPrice } from './types';
@@ -43,12 +47,13 @@ export default function MenuPage() {
           fetchStockItems(),
           fetchAllSubRecipeIngredients(),
         ]);
-        setProducts(productsRes.filter(isCustomerFacing));
+        const publicProducts = productsRes.filter((product) => isCustomerFacing(product) && !isComboOnlyPlaceholder(product));
+        setProducts(publicProducts);
         setRecipes(recipesRes);
         setStockItems(stockRes);
         setSubRecipes(subRes);
         const catNames = categoriesRes.map((c) => c.name);
-        const used = new Set(productsRes.filter(isCustomerFacing).map((p) => p.category));
+        const used = new Set(publicProducts.map((p) => p.category));
         setCategories(catNames.filter((c) => used.has(c)));
         if (settingsRes && typeof settingsRes.tax_rate === 'number') {
           setTaxRate(settingsRes.tax_rate);
@@ -149,11 +154,11 @@ export default function MenuPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-5 pt-12 pb-36">
-      <div className="vt-overline">Online ordering · delivery &amp; pick up</div>
+      <div className="vt-overline">Online ordering · {DELIVERY_ENABLED ? 'delivery & pick up' : 'pick up'}</div>
       <h1 className="mt-3 text-4xl font-medium tracking-tight md:text-5xl">Order online</h1>
       <p className="mt-3 max-w-lg text-sm leading-relaxed text-[color:var(--vt-muted)]">
-        Order any time — we cook when the kitchen is open, and pre-orders are ready when you want them. Pay on delivery
-        or pick up. All prices in AUD.
+        Order any time — we cook when the kitchen is open, and pre-orders are ready when you want them. {DELIVERY_ENABLED ? 'Pay on delivery or pick up.' : 'Pick up at the restaurant.'}
+        {' '}All prices in AUD.
       </p>
 
       <OrderingPanel hasLunchProducts={hasLunchProducts} />
@@ -227,6 +232,7 @@ export default function MenuPage() {
               // Items without their own price (entrees/drinks that only come with the Lunch Combo) cannot be ordered on their own.
               const unpriced = !(productPrice(p, mode) > 0);
               const blocked = soldOut || unpriced;
+              const imageUrl = productImageUrl(p);
               return (
                 <div
                   key={p.id}
@@ -242,9 +248,9 @@ export default function MenuPage() {
                     className="relative block w-full overflow-hidden rounded-2xl bg-[color:rgba(255,255,255,0.03)] text-left"
                   >
                     <div className="relative aspect-[4/3]">
-                      {p.image_url ? (
+                      {imageUrl ? (
                         <img
-                          src={p.image_url}
+                          src={imageUrl}
                           alt={p.name}
                           loading="lazy"
                           className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.05]"
@@ -282,7 +288,7 @@ export default function MenuPage() {
                       )}
                       {!soldOut && (
                         <div className="absolute bottom-2.5 left-2.5 rounded-full bg-black/60 px-3 py-1 text-xs font-bold text-white backdrop-blur">
-                          {unpriced ? 'Included with Lunch Combo' : formatAUD(productPrice(p, mode))}
+                          {unpriced ? 'Not sold separately' : formatAUD(productPrice(p, mode))}
                         </div>
                       )}
                     </div>
@@ -319,7 +325,7 @@ export default function MenuPage() {
                           <Check className="h-3 w-3" /> Added to cart
                         </span>
                       ) : unpriced ? (
-                        'Choose it with a Lunch Combo'
+                        'Not sold separately'
                       ) : hasOptions ? (
                         'Tap to customise'
                       ) : (
@@ -337,6 +343,8 @@ export default function MenuPage() {
       {filtered.length === 0 && (
         <div className="py-24 text-center text-[color:var(--vt-muted)]">No dishes match your search.</div>
       )}
+
+      <MenuFoodGallery products={products} />
 
       {count > 0 && !store.cartOpen && (
         <div className="fixed bottom-0 inset-x-0 z-40 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:bottom-6 md:right-6 md:left-auto md:w-96 md:px-0 md:pb-0">

@@ -264,6 +264,7 @@ export function describeHours(cfg: OnlineOrderingConfig): string {
 }
 
 const ERROR_MESSAGES: Record<string, string> = {
+  DELIVERY_DISABLED: 'Delivery is paused right now. Please select pick up.',
   ONLINE_ORDERING_DISABLED: 'Online ordering is paused right now. Please call us to place your order.',
   STORE_CLOSED: 'We are not taking ASAP orders right now. Please choose a scheduled time instead.',
   SLOT_TOO_SOON: 'That time is too soon. Please pick a later time.',

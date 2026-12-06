@@ -1,15 +1,13 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ShoppingBag, Phone, Bike, QrCode, CalendarDays, Star, ShieldCheck, Clock } from 'lucide-react';
-import { fetchProducts } from '../lib/api/products';
-import type { Product } from '../lib/supabase';
-import { formatAUD, isCustomerFacing, BANNER_URL } from './types';
+import { DELIVERY_ENABLED } from '../../shared/onlineDelivery';
+import { BANNER_URL } from './types';
 
 const DOORS = [
   {
-    icon: Bike,
-    title: 'Delivery',
-    desc: 'Order online and we deliver straight to your door — fresh from the kitchen, 7 days a week.',
+    icon: DELIVERY_ENABLED ? Bike : ShoppingBag,
+    title: DELIVERY_ENABLED ? 'Delivery' : 'Takeaway',
+    desc: DELIVERY_ENABLED ? 'Order online for delivery.' : 'Order online and collect your food from the restaurant.',
     cta: 'Order now',
     to: '/order',
     highlight: true,
@@ -35,20 +33,10 @@ const DOORS = [
 const STEPS = [
   { icon: ShoppingBag, step: '1', title: 'Order online', desc: 'Pick your dishes from the menu and check out — no app needed.' },
   { icon: Phone, step: '2', title: 'We call to confirm', desc: 'Every order gets a quick confirmation call before the kitchen starts.' },
-  { icon: Bike, step: '3', title: 'Delivered hot', desc: 'Your food leaves the kitchen fresh and goes straight to your door.' },
+  { icon: DELIVERY_ENABLED ? Bike : ShoppingBag, step: '3', title: DELIVERY_ENABLED ? 'Delivered hot' : 'Pick up at the restaurant', desc: DELIVERY_ENABLED ? 'We bring your food straight to your door.' : 'Come to 503A Burwood Hwy, Vermont South, at your confirmed pickup time.' },
 ];
 
 export default function HomePage() {
-  const [products, setProducts] = useState<Product[]>([]);
-
-  useEffect(() => {
-    fetchProducts(true)
-      .then((rows) => setProducts(rows.filter(isCustomerFacing)))
-      .catch(() => setProducts([]));
-  }, []);
-
-  const featured = products.filter((p) => p.image_url).slice(0, 8);
-
   return (
     <div>
       {/* Hero */}
@@ -69,12 +57,11 @@ export default function HomePage() {
                 <span className="vt-gradient-text block">Thai Cuisine</span>
               </h1>
               <p className="mt-6 max-w-lg text-[15px] leading-relaxed text-[color:var(--vt-muted)]">
-                Bold, clean Thai flavours — with vegetarian options. Order online and we
-                deliver fresh to your door, 7 days a week.
+                Bold, clean Thai flavours with vegetarian options. {DELIVERY_ENABLED ? 'Order online for pickup or delivery.' : 'Order online for pickup or join us for dine-in.'}
               </p>
               <div className="mt-9 flex flex-wrap items-center gap-4">
                 <Link to="/order" className="vt-btn-primary vt-glow px-8 py-4 text-sm">
-                  Order delivery
+                  {DELIVERY_ENABLED ? 'Order online' : 'Order takeaway'}
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <Link
@@ -159,12 +146,12 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* How delivery works */}
+      {/* How ordering works */}
       <section className="mx-auto max-w-6xl px-5 py-10">
         <div className="vt-card relative overflow-hidden p-8 md:p-10">
           <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[color:var(--vt-accent)] opacity-[0.08] blur-3xl" />
-          <div className="vt-overline">How delivery works</div>
-          <h2 className="mt-3 text-2xl font-medium tracking-tight md:text-3xl">From our kitchen to your door</h2>
+          <div className="vt-overline">How ordering works</div>
+          <h2 className="mt-3 text-2xl font-medium tracking-tight md:text-3xl">{DELIVERY_ENABLED ? 'From our kitchen to your door' : 'Order online and pick up'}</h2>
           <div className="relative mt-10 grid gap-10 md:grid-cols-3 md:gap-6">
             <div className="absolute left-[16.6%] right-[16.6%] top-7 hidden border-t-2 border-dashed border-[color:var(--vt-border)] md:block" />
             {STEPS.map((s) => (
@@ -184,45 +171,6 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-
-      {/* Signature dishes */}
-      {featured.length > 0 && (
-        <section className="mx-auto max-w-6xl px-5 py-14">
-          <div className="vt-overline">From the kitchen</div>
-          <div className="mt-3 flex items-end justify-between">
-            <h2 className="text-2xl font-medium tracking-tight md:text-4xl">Signature dishes</h2>
-            <Link
-              to="/order"
-              className="text-sm font-semibold text-[color:var(--vt-accent)] transition-colors hover:text-[color:var(--vt-text)]"
-            >
-              Full menu →
-            </Link>
-          </div>
-          <div className="mt-9 grid grid-cols-2 gap-x-5 gap-y-10 lg:grid-cols-4">
-            {featured.map((p) => (
-              <Link key={p.id} to="/order" className="group">
-                <div className="relative overflow-hidden rounded-[22px] ring-1 ring-[color:var(--vt-border)] transition-all duration-300 group-hover:-translate-y-1.5 group-hover:shadow-[0_24px_50px_-20px_rgba(232,53,63,0.45)] group-hover:ring-[color:rgba(232,53,63,0.4)]">
-                  <img
-                    src={p.image_url}
-                    alt={p.name}
-                    loading="lazy"
-                    className="aspect-square w-full object-cover transition-transform duration-500 group-hover:scale-110"
-                  />
-                  <div className="absolute bottom-2.5 right-2.5 rounded-full bg-black/60 px-3 py-1 text-xs font-bold text-white backdrop-blur">
-                    {formatAUD(p.price)}
-                  </div>
-                </div>
-                <div className="mt-3.5 text-sm font-semibold leading-snug group-hover:text-[color:var(--vt-accent)]">
-                  {p.name}
-                </div>
-                {p.description && (
-                  <p className="mt-1 line-clamp-1 text-xs text-[color:var(--vt-muted)]">{p.description}</p>
-                )}
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
 
       {/* Contact strip */}
       <section className="mx-auto max-w-6xl px-5 pb-6 pt-10">

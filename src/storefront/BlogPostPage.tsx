@@ -101,7 +101,7 @@ export default function BlogPostPage() {
           to="/order"
           className="vt-btn-primary vt-glow mt-5 inline-block px-6 py-3.5 text-sm"
         >
-          Start a delivery order
+          Order online
         </Link>
       </div>
     </article>

@@ -6,6 +6,8 @@ import schema from '../convex/schema';
 import { Db, loadColumns, pgTable } from './db';
 import { call, init, setConnector } from './runtime';
 import { hashPin } from '../convex/posLib';
+import { DELIVERY_ENABLED } from '../shared/onlineDelivery';
+import { buildSlots, DEFAULT_ONLINE_CONFIG } from '../src/lib/onlineOrdering';
 
 const snake = (s: string) => s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 const STORAGE: Record<string, string> = { imageStorageId: 'image_storage_path', coverImageStorageId: 'cover_image_storage_path', slipStorageId: 'slip_storage_path' };
@@ -93,6 +95,36 @@ async function main() {
   check('shift sales bumped', shiftAfter?.totalSales === 46.2, shiftAfter);
   const fetched = await call('posOrders:getOrder', { token: cashier.token, id: orderId }, { external: true });
   check('getOrder returns order', !!fetched, fetched);
+
+  const webItem = { product_id: menuId, quantity: 1 };
+  const expectRejected = async (name: string, args: Record<string, unknown>) => {
+    try {
+      await call(name, args, { external: true });
+      return false;
+    } catch (error) {
+      return /DELIVERY_DISABLED/.test(String(error));
+    }
+  };
+  if (!DELIVERY_ENABLED) {
+    check('online checkout rejects paused delivery', await expectRejected('posOrders:placeOnlineOrder', { p: {
+      order_id: crypto.randomUUID(), order_type: 'delivery', customer_name: 'Delivery test', phone: '0400000000',
+      address: 'Test address', items: [webItem],
+    } }));
+    check('legacy storefront checkout rejects paused delivery', await expectRejected('posOrders:placeWebstoreOrder', {
+      orderId: crypto.randomUUID(), orderType: 'delivery', items: [webItem],
+    }));
+  }
+  const pickupId = crypto.randomUUID();
+  const pickup = await call('posOrders:placeWebstoreOrder', { orderId: pickupId, orderType: 'takeaway', items: [webItem] }, { external: true });
+  check('legacy public pickup checkout is still allowed', pickup.order_id === pickupId, pickup);
+  const slot = buildSlots(DEFAULT_ONLINE_CONFIG, new Date(), { delivery: false, lunch: false })[0]?.times[0]?.iso;
+  const onlinePickupId = crypto.randomUUID();
+  const onlinePickup = await call('posOrders:placeOnlineOrder', { p: {
+    order_id: onlinePickupId, order_type: 'takeaway', customer_name: 'Pickup test', phone: '0400000000',
+    scheduled_for: slot, items: [webItem],
+  } }, { external: true });
+  check('online scheduled pickup is still allowed without delivery fees',
+    onlinePickup.order_id === onlinePickupId && onlinePickup.delivery_fee === 0 && onlinePickup.scheduled_for === slot, onlinePickup);
 
   const server = createServer(handle);
   await new Promise<void>((r) => server.listen(0, r));

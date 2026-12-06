@@ -3,6 +3,8 @@ import { X, Minus, Plus } from 'lucide-react';
 import type { Product } from '../lib/supabase';
 import { useStorefront } from './StorefrontContext';
 import { isMeatGroup } from '../lib/meatOptions';
+import { productImageUrl } from './productMedia';
+import { COMBO_DRINK_GROUP, COMBO_ENTREE_GROUP, isComboPackage, lunchComboGroups } from './lunchCombo';
 import { CustomizationGroupRaw, formatAUD, optionPrice, productPrice } from './types';
 
 export default function ProductModal({
@@ -15,13 +17,14 @@ export default function ProductModal({
   onClose: () => void;
 }) {
   const { mode, addToCart } = useStorefront();
-  const groups: CustomizationGroupRaw[] = (product.customizations || []) as CustomizationGroupRaw[];
+  const imageUrl = productImageUrl(product);
+  const baseGroups = useMemo(() => (product.customizations || []) as CustomizationGroupRaw[], [product]);
 
   const isOptionSoldOut = (o: any) => variantAvailability[`${product.id}::${o.name}`] === false;
 
   const [selected, setSelected] = useState<Record<string, any[]>>(() => {
     const init: Record<string, any[]> = {};
-    groups.forEach((g) => {
+    baseGroups.forEach((g) => {
       if (g.required && g.options.length === 1) {
         const first = g.options.find((o) => variantAvailability[`${product.id}::${o.name}`] !== false) || g.options[0];
         init[g.name] = [first];
@@ -32,6 +35,12 @@ export default function ProductModal({
     return init;
   });
   const [qty, setQty] = useState(1);
+  const groups = useMemo(() => {
+    const comboGroups = lunchComboGroups(baseGroups, selected);
+    return baseGroups.flatMap((group) =>
+      isComboPackage(group, selected[group.name]?.[0]) ? [group, ...comboGroups] : [group]
+    );
+  }, [baseGroups, selected]);
 
   const unitPrice = useMemo(() => {
     let price = productPrice(product, mode);
@@ -55,7 +64,12 @@ export default function ProductModal({
           [g.name]: exists ? current.filter((o) => o.name !== option.name) : [...current, option],
         };
       }
-      return { ...prev, [g.name]: [option] };
+      const next = { ...prev, [g.name]: [option] };
+      if (isComboPackage(g, current[0]) && !isComboPackage(g, option)) {
+        delete next[COMBO_ENTREE_GROUP];
+        delete next[COMBO_DRINK_GROUP];
+      }
+      return next;
     });
   };
 
@@ -82,8 +96,8 @@ export default function ProductModal({
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
       <div className="relative w-full md:max-w-lg max-h-[88dvh] overflow-y-auto rounded-t-3xl md:rounded-3xl border border-[color:var(--vt-border)] bg-[color:var(--vt-card)] shadow-2xl">
         <div className="relative aspect-[16/10] overflow-hidden bg-[color:rgba(255,255,255,0.03)]">
-          {product.image_url ? (
-            <img src={product.image_url} alt={product.name} className="w-full h-full object-cover" />
+          {imageUrl ? (
+            <img src={imageUrl} alt={product.name} className="w-full h-full object-cover" />
           ) : (
             <div className="w-full h-full flex items-center justify-center text-4xl font-bold text-[color:var(--vt-accent)]">
               {product.name.slice(0, 2).toUpperCase()}

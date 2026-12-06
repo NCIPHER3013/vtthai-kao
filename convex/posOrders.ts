@@ -1,6 +1,7 @@
 // POS orders (ported from pos-lite): posOrders + posOrderItems, stock deduction, online/webstore ordering.
 // Legacy order `id` = posOrders.clientId (client-generated UUID); every other id is a Convex id string.
 import { v } from 'convex/values'
+import { checkOnlineDelivery } from '../shared/onlineDelivery'
 import { mutation, query } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
 import type { MutationCtx, QueryCtx } from './_generated/server'
@@ -618,6 +619,7 @@ export const placeWebstoreOrder = mutation({
   handler: async (ctx, a) => {
     if (!a.orderId || a.orderId.length < 8) throw new Error('INVALID_ORDER_ID')
     if (!['dine_in', 'takeaway', 'delivery'].includes(a.orderType)) throw new Error('INVALID_ORDER_TYPE')
+    checkOnlineDelivery(a.orderType)
     if (a.items.length === 0 || a.items.length > 60) throw new Error('INVALID_ITEMS')
     const name = (a.customerName ?? '').trim().slice(0, 100)
     const pay = (a.paymentMethod ?? 'CASH').toUpperCase() === 'CARD' ? 'CARD' : 'CASH'
@@ -799,6 +801,7 @@ export const placeOnlineOrder = mutation({
     const items: Array<InLine> = Array.isArray(p?.items) ? p.items : []
 
     if (type !== 'delivery' && type !== 'takeaway') throw new Error('INVALID_ORDER_TYPE')
+    checkOnlineDelivery(type)
     if (name.length < 1 || name.length > 100) throw new Error('INVALID_NAME')
     if (phone.replace(/[^0-9]/g, '').length < 8 || phone.length > 30) throw new Error('INVALID_PHONE')
     if (type === 'delivery' && (addr.length < 5 || addr.length > 300)) throw new Error('INVALID_ADDRESS')

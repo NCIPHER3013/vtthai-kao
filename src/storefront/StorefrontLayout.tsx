@@ -1,3 +1,4 @@
+import { DELIVERY_ENABLED } from '../../shared/onlineDelivery';
 import { useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { ShoppingBag, Menu as MenuIcon, X, Phone, Mail, Facebook, Instagram } from 'lucide-react';
@@ -110,7 +111,7 @@ function Footer() {
         <div>
           <div className="font-serif text-lg text-[color:var(--vt-text)]">Vermont Thai</div>
           <p className="mt-3 max-w-xs leading-relaxed text-[color:var(--vt-muted)]">
-            Bold, clean Thai flavours — order online for delivery. All prices in AUD.
+            Bold, clean Thai flavours — order online for {DELIVERY_ENABLED ? 'delivery or pick up' : 'pick up'}. All prices in AUD.
           </p>
           <div className="mt-5 flex items-center gap-2.5">
             {SOCIALS.map((s) => (
