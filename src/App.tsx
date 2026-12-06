@@ -38,6 +38,7 @@ import StorefrontLayout from './storefront/StorefrontLayout';
 import HomePage from './storefront/HomePage';
 import StorefrontMenuPage from './storefront/MenuPage';
 import ContactPage from './storefront/ContactPage';
+import CateringPage from './storefront/CateringPage';
 import { PrivacyPage, DataDeletionPage } from './storefront/PolicyPages';
 import BlogPage from './storefront/BlogPage';
 import BlogPostPage from './storefront/BlogPostPage';
@@ -56,6 +57,7 @@ export default function App() {
           <Route path="order" element={<StorefrontMenuPage />} />
           <Route path="menu" element={<Navigate to="/order" replace />} />
           <Route path="contact" element={<ContactPage />} />
+          <Route path="catering" element={<CateringPage />} />
           <Route path="blog" element={<BlogPage />} />
           <Route path="blog/:slug" element={<BlogPostPage />} />
           <Route path="privacy" element={<PrivacyPage />} />
