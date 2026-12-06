@@ -50,6 +50,74 @@ export default function MenuPage() {
           throw new Error("CSV/Excel file is empty");
         }
 
+        if (data[0]?.['Import Mode'] === 'VERMONT_DINNER_V1') {
+          if (window.location.hostname !== 'vtthai.com.au') {
+            throw new Error('This dinner file is for Vermont Thai only.');
+          }
+          const text = (s: unknown) => String(s ?? '').trim();
+          const key = (s: unknown) => text(s).toLowerCase();
+          const price = (s: unknown, allowZero = false) => {
+            const n = Number(text(s));
+            if (!text(s) || !Number.isFinite(n) || n < (allowZero ? 0 : 0.01) || n > 200) {
+              throw new Error('Invalid dinner price: ' + text(s));
+            }
+            return n;
+          };
+          const seen = new Set<string>();
+          const imported = data.map((raw) => {
+            const r = raw as Record<string, unknown>;
+            const name = text(r['Name']);
+            const category = text(r['Category']);
+            if (r['Import Mode'] !== 'VERMONT_DINNER_V1' || !name || !category || seen.has(key(name))) {
+              throw new Error('Invalid or duplicated dinner item: ' + name);
+            }
+            if (!['Starters', 'Soup', 'Curries', 'Noodles', 'Stir-fry', 'Rice', 'Salads', 'Fish', 'Dessert'].includes(category)) {
+              throw new Error('Unexpected dinner category: ' + category);
+            }
+            seen.add(key(name));
+            const group = text(r['Option Group']);
+            const optionsRaw = JSON.parse(text(r['Options JSON']) || '[]');
+            if (!Array.isArray(optionsRaw) || optionsRaw.length > 8 || (optionsRaw.length && !['Protein', 'Size'].includes(group))) {
+              throw new Error('Invalid dinner options: ' + name);
+            }
+            const known = new Set<string>();
+            const options = optionsRaw.map((o: Record<string, unknown>) => {
+              const name = text(o.name);
+              if (!name || known.has(key(name))) throw new Error('Invalid or duplicated dinner option: ' + name);
+              known.add(key(name));
+              return { name, priceAdjustment: price(o.priceAdjustment, true), price_takeaway: price(o.price_takeaway, true), price_delivery: price(o.price_delivery, true) };
+            });
+            return {
+              name, category, description: text(r['Description']),
+              price: price(r['Dine-in Price ($)']),
+              price_takeaway: price(r['Takeaway Price ($)']),
+              price_delivery: price(r['Delivery Price ($)']),
+              customizations: options.length ? [{ name: group, required: true, multiple: false, options }] : [],
+            };
+          });
+          const all = await apiFetchProducts();
+          const existingKeys = new Set(all.map((p) => key(p.name)));
+          if (imported.some((p) => existingKeys.has(key(p.name)))) {
+            throw new Error('Dinner import stopped before writing: a product with a matching name already exists.');
+          }
+          for (const name of new Set(imported.map((p) => p.category))) {
+            if (!categories.some((c) => key(c.name) === key(name))) await createProductCategory({ name });
+          }
+          let count = 0;
+          try {
+            for (const p of imported) {
+              await createProduct({ ...p, id: crypto.randomUUID(), is_active: true, is_lunch_special: false, color_label: 'bg-stone-800' });
+              count++;
+            }
+          } catch (err: any) {
+            await fetchData();
+            throw new Error('Dinner import stopped after ' + count + ' of ' + imported.length + ' items: ' + (err?.message || 'unknown error'));
+          }
+          toast('Vermont dinner imported: ' + count + ' dishes.', 'success');
+          await fetchData();
+          return;
+        }
+
         const itemsToProcess = data.map((row: any) => {
           const name = String(row['Name'] || row['name'] || row['Product Name'] || row['product'] || row['Item Name'] || '').trim();
           const category = String(row['Category'] || row['category'] || 'General').trim();
