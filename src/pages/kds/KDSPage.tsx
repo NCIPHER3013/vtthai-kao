@@ -25,6 +25,7 @@ interface KDSOrder {
   deliveryAddress?: string;
   deliveryPhone?: string;
   scheduledFor?: Date | null;
+  promisedReadyAt?: string | null;
 }
 
 const SHOW_SCHEDULED_WITHIN_MIN = 60;
@@ -99,7 +100,8 @@ export default function KDSPage() {
         type: o.order_type === 'dine_in' ? 'Dine-in' : o.order_type === 'delivery' ? 'Delivery' : 'Takeaway',
         deliveryAddress: o.delivery_address,
         deliveryPhone: o.delivery_phone,
-        scheduledFor: o.scheduled_for ? new Date(o.scheduled_for) : null
+        scheduledFor: o.scheduled_for ? new Date(o.scheduled_for) : null,
+        promisedReadyAt: o.ready_at
       }));
 
       setOrders(kdsOrders);
@@ -219,6 +221,11 @@ export default function KDSPage() {
                         {order.scheduledFor && (
                           <p className="mt-1.5 inline-block text-[10px] uppercase tracking-widest font-bold bg-theme-accent text-black px-1.5 py-0.5 rounded-sm">
                             Pre-order · due {formatScheduled(order.scheduledFor.toISOString(), SHOP_TIMEZONE)}
+                          </p>
+                        )}
+                        {order.promisedReadyAt && (
+                          <p className="mt-1.5 text-xs font-bold text-emerald-400">
+                            Pickup promised · {formatScheduled(order.promisedReadyAt, SHOP_TIMEZONE)}
                           </p>
                         )}
                         {order.type === 'Delivery' && (order.deliveryAddress || order.deliveryPhone) && (
