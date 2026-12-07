@@ -48,6 +48,10 @@ export async function updateOrderStatus(id: string, status: string): Promise<Ord
   return (await m(api.posOrders.updateOrderStatus, { id, status })) as unknown as Order;
 }
 
+export async function acceptOnlinePickup(id: string, readyMinutes?: number): Promise<Order> {
+  return (await m(api.posOrders.acceptOnlinePickup, { id, readyMinutes })) as unknown as Order;
+}
+
 export async function insertOrderItems(
   items: {
     order_id: string;
