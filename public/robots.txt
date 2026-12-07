@@ -3,4 +3,4 @@ Allow: /
 
 Disallow: /admin/
 
-Sitemap: https://vermontthai.com.au/sitemap.xml
+Sitemap: https://vtthai.com.au/sitemap.xml
