@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Search, Receipt, RotateCcw, Eye, X, AlertTriangle, Loader2, CheckCircle } from 'lucide-react';
-import { Order } from '../../lib/supabase';
-import { fetchOrders as apiFetchOrders, updateOrderStatus as apiUpdateOrderStatus, type OrderWithItems } from '../../lib/api/orders';
+import { acceptOnlinePickup, fetchOrders as apiFetchOrders, updateOrderStatus as apiUpdateOrderStatus, type OrderWithItems } from '../../lib/api/orders';
 import { DbError } from '../../lib/api/errors';
 import { format } from 'date-fns';
 import { formatScheduled, SHOP_TIMEZONE } from '../../lib/onlineOrdering';
@@ -11,6 +10,8 @@ import { buildReceiptHTML } from '../../lib/print/receiptTemplate';
 import { printHtml } from '../../lib/print/printHtml';
 import { Pagination } from '../../components/ui/Pagination';
 
+const PICKUP_MINUTES = [10, 15, 20, 25, 30, 35, 40, 45, 60, 75, 90];
+
 export default function OrdersPage() {
   const { storeName } = useSettings();
   const [orders, setOrders] = useState<OrderWithItems[]>([]);
@@ -19,6 +20,39 @@ export default function OrdersPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 30;
   const [selectedOrder, setSelectedOrder] = useState<OrderWithItems | null>(null);
+  const [pickupTime, setPickupTime] = useState('');
+  const [acceptInProgress, setAcceptInProgress] = useState(false);
+  const [acceptError, setAcceptError] = useState('');
+  const selectedStatus = selectedOrder?.status?.toLowerCase();
+  const canAcceptPickup = !!selectedOrder && selectedOrder.order_source === 'online' &&
+    selectedOrder.order_type === 'takeaway' && !selectedOrder.accepted_at &&
+    ['pending', 'preparing', 'ready'].includes(selectedStatus ?? '');
+  const hasFutureRequestedTime = !!selectedOrder?.scheduled_for &&
+    Date.parse(selectedOrder.scheduled_for) > Date.now();
+
+  function showOrder(order: OrderWithItems) {
+    setPickupTime(order.scheduled_for && Date.parse(order.scheduled_for) > Date.now() ? 'scheduled' : '');
+    setAcceptError('');
+    setSelectedOrder(order);
+  }
+
+  async function handleAcceptPickup() {
+    if (!selectedOrder || !canAcceptPickup || !pickupTime || acceptInProgress) return;
+    const id = selectedOrder.id;
+    setAcceptInProgress(true);
+    setAcceptError('');
+    try {
+      const { order_items: _items, ...accepted } = await acceptOnlinePickup(
+        id, pickupTime === 'scheduled' ? undefined : Number(pickupTime)
+      );
+      setOrders((previous) => previous.map((order) => order.id === id ? { ...order, ...accepted } : order));
+      setSelectedOrder((order) => order?.id === id ? { ...order, ...accepted } : order);
+    } catch (error: unknown) {
+      setAcceptError(error instanceof DbError ? error.userMessage : 'Could not accept this order. Please try again.');
+    } finally {
+      setAcceptInProgress(false);
+    }
+  }
 
   useEffect(() => {
     fetchOrders();
@@ -74,6 +108,7 @@ export default function OrdersPage() {
       phone: o.delivery_phone,
       address: o.delivery_address,
       orderType: o.order_type,
+      pickupAtLabel: o.ready_at ? formatScheduled(o.ready_at, SHOP_TIMEZONE) : undefined,
       status: o.status,
       lines: (o.order_items || []).map(it => ({
         quantity: it.quantity,
@@ -175,7 +210,7 @@ export default function OrdersPage() {
                     </td>
                     <td className="py-5 px-4 text-right">
                       <button 
-                        onClick={() => setSelectedOrder(order)}
+                        onClick={() => showOrder(order)}
                         className="text-xs uppercase tracking-wider text-theme-accent hover:underline font-bold transition-opacity flex items-center justify-end gap-1 w-full"
                       >
                         <Eye className="w-3 h-3" /> View
@@ -202,7 +237,7 @@ export default function OrdersPage() {
           <div className="bg-theme-surface border border-theme-border w-full max-w-md shadow-2xl flex flex-col rounded-xl overflow-hidden max-h-[90vh]">
             <div className="p-6 border-b border-theme-border flex items-center justify-between bg-theme-surface-alt shrink-0">
               <h2 className="font-serif text-xl text-theme-ink">Order Details</h2>
-              <button onClick={() => setSelectedOrder(null)} className="text-theme-ink-dim hover:text-theme-ink">
+              <button type="button" aria-label="Close order details" disabled={acceptInProgress} onClick={() => setSelectedOrder(null)} className="text-theme-ink-dim hover:text-theme-ink">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -220,6 +255,8 @@ export default function OrdersPage() {
                   <div className="flex justify-between"><span>DATE:</span> <span className="font-bold">{selectedOrder.timestamp ? format(new Date(selectedOrder.timestamp), 'yyyy-MM-dd HH:mm') : '-'}</span></div>
                   <div className="flex justify-between"><span>TYPE:</span> <span className="font-bold uppercase">{selectedOrder.order_type?.replace('_', ' ') || 'UNKNOWN'}</span></div>
                   <div className="flex justify-between"><span>CUSTOMER:</span> <span className="font-bold">{selectedOrder.customer_name || 'WALK-IN'}</span></div>
+                  {selectedOrder.scheduled_for && <div className="flex justify-between gap-2"><span>REQUESTED:</span><span className="text-right font-bold">{formatScheduled(selectedOrder.scheduled_for, SHOP_TIMEZONE)}</span></div>}
+                  {selectedOrder.ready_at && <div className="flex justify-between gap-2"><span>PICKUP AT:</span><span className="text-right font-bold">{formatScheduled(selectedOrder.ready_at, SHOP_TIMEZONE)}</span></div>}
                   {selectedOrder.delivery_phone && <div className="flex justify-between"><span>TEL:</span> <span className="font-bold">{selectedOrder.delivery_phone}</span></div>}
                   {selectedOrder.delivery_address && <div className="flex justify-between flex-col mt-1 pt-1 border-t border-gray-200 border-dashed"><span className="text-gray-500 text-[10px]">DELIVERY ADDRESS:</span> <span className="font-bold whitespace-pre-wrap">{selectedOrder.delivery_address}</span></div>}
                 </div>
@@ -230,8 +267,9 @@ export default function OrdersPage() {
                   <div key={idx} className="space-y-1">
                     <div className="flex justify-between text-sm font-bold">
                       <span>{item.quantity}x {item.products?.name || 'Unknown Item'}</span>
-                      <span>{formatCurrency((item.products?.price || 0) * item.quantity)}</span>
+                      <span>{formatCurrency(((item as { unit_price?: number | null }).unit_price ?? item.products?.price ?? 0) * item.quantity)}</span>
                     </div>
+                    {item.modifiers?.length ? <p className="text-xs text-gray-700 ml-4">{item.modifiers.join(' · ')}</p> : null}
                     {item.note && <p className="text-[10px] text-gray-500 ml-4 italic">Note: {item.note}</p>}
                   </div>
                 ))}
@@ -263,8 +301,42 @@ export default function OrdersPage() {
               )}
             </div>
 
-            <div className="p-6 border-t border-theme-border bg-theme-surface-alt flex justify-between gap-4 shrink-0">
-              {selectedOrder.status?.toLowerCase() === 'pending' ? (
+            {canAcceptPickup && (
+              <div className="px-4 pt-3 pb-2 border-t border-theme-border bg-theme-surface-alt shrink-0 sm:px-6">
+                <label htmlFor="pickup-ready-time" className="text-xs font-semibold uppercase tracking-wider text-theme-ink">Pickup ready time</label>
+                <select
+                  id="pickup-ready-time"
+                  className="mt-1.5 w-full rounded-lg border border-theme-border bg-theme-bg px-3 py-2 text-base text-theme-ink"
+                  value={pickupTime}
+                  onChange={(e) => { setPickupTime(e.target.value); setAcceptError(''); }}
+                  disabled={acceptInProgress}
+                >
+                  <option value="">Select a ready time</option>
+                  {hasFutureRequestedTime && selectedOrder.scheduled_for && (
+                    <option value="scheduled">Requested time · {formatScheduled(selectedOrder.scheduled_for, SHOP_TIMEZONE)}</option>
+                  )}
+                  {PICKUP_MINUTES.map((minutes) => <option key={minutes} value={minutes}>{minutes} minutes from now</option>)}
+                </select>
+                {acceptError && <p role="alert" className="mt-2 text-xs text-red-400">{acceptError}</p>}
+              </div>
+            )}
+            {selectedOrder.accepted_at && selectedOrder.ready_at && (
+              <p role="status" className="px-4 py-2 text-xs text-emerald-400 border-t border-theme-border shrink-0 sm:px-6">
+                Accepted · pickup {formatScheduled(selectedOrder.ready_at, SHOP_TIMEZONE)}
+              </p>
+            )}
+            <div className="p-4 sm:p-6 border-t border-theme-border bg-theme-surface-alt flex items-center justify-between gap-3 shrink-0">
+              {canAcceptPickup ? (
+                <button
+                  type="button"
+                  onClick={handleAcceptPickup}
+                  disabled={!pickupTime || (pickupTime === 'scheduled' && !hasFutureRequestedTime) || acceptInProgress}
+                  className="flex items-center gap-2 text-emerald-400 hover:text-emerald-300 text-xs uppercase tracking-wider font-semibold transition-colors disabled:opacity-40"
+                >
+                  {acceptInProgress ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
+                  {acceptInProgress ? 'Accepting…' : 'Accept Order'}
+                </button>
+              ) : (selectedStatus === 'pending' || selectedStatus === 'ready' || (selectedStatus === 'preparing' && selectedOrder.accepted_at)) ? (
                 <button 
                   onClick={() => handleUpdateStatus(selectedOrder.id, 'completed')}
                   className="flex items-center gap-2 text-emerald-400 hover:text-emerald-300 text-xs uppercase tracking-wider font-semibold transition-colors"
