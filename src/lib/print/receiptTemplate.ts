@@ -19,6 +19,7 @@ export interface ReceiptData {
   phone?: string;
   address?: string;
   orderType?: string;
+  pickupAtLabel?: string;
   status?: string;
   lines: ReceiptLine[];
   subtotal: number;
@@ -57,6 +58,7 @@ export function buildReceiptHTML(data: ReceiptData): string {
   metaRows.push(`<div class="row"><span class="k">Date</span><span class="v">${esc(new Date(data.timestamp).toLocaleString())}</span></div>`);
   const type = orderTypeLabel(data.orderType);
   if (type) metaRows.push(`<div class="row"><span class="k">Type</span><span class="v">${type}</span></div>`);
+  if (data.pickupAtLabel) metaRows.push(`<div class="row"><span class="k">Pickup at</span><span class="v">${esc(data.pickupAtLabel)}</span></div>`);
   if (data.cashier) metaRows.push(`<div class="row"><span class="k">Cashier</span><span class="v">${esc(data.cashier)}</span></div>`);
   if (data.customer) metaRows.push(`<div class="row"><span class="k">Customer</span><span class="v">${esc(data.customer)}</span></div>`);
   if (data.phone) metaRows.push(`<div class="row"><span class="k">Tel</span><span class="v">${esc(data.phone)}</span></div>`);
