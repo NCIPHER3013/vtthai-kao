@@ -154,6 +154,8 @@ export type Order = {
   delivery_phone?: string;
   order_type: string;
   scheduled_for?: string | null;
+  accepted_at?: string | null;
+  ready_at?: string | null;
   order_source?: string;
   delivery_fee?: number;
   order_items?: OrderItem[];

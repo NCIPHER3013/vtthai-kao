@@ -33,6 +33,7 @@ export interface CustomizationGroupRaw {
   name: string;
   required?: boolean;
   multiple?: boolean;
+  max?: number;
   options: any[];
 }
 

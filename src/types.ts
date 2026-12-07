@@ -12,6 +12,7 @@ export interface CustomizationGroup {
   name: string;
   required: boolean;
   multiple: boolean;
+  max?: number;
   options: CustomizationOption[];
 }
 

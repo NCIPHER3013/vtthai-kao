@@ -445,6 +445,8 @@ create table if not exists pos_orders (
   source text,
   client_id text not null unique,
   scheduled_for timestamptz,
+  accepted_at timestamptz,
+  ready_at timestamptz,
   order_source text,
   delivery_fee numeric,
   slip_storage_path text

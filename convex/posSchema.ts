@@ -251,6 +251,8 @@ export const posTables = {
     source: opt(v.string()),
     clientId: v.string(),
     scheduledFor: opt(ts),
+    acceptedAt: opt(ts),
+    readyAt: opt(ts),
     orderSource: opt(v.string()),
     deliveryFee: opt(v.number()),
     slipStorageId: opt(v.id('_storage')),

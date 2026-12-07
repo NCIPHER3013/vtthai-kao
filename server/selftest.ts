@@ -126,6 +126,44 @@ async function main() {
   check('online scheduled pickup is still allowed without delivery fees',
     onlinePickup.order_id === onlinePickupId && onlinePickup.delivery_fee === 0 && onlinePickup.scheduled_for === slot, onlinePickup);
 
+  const accept = (id: string, args: Record<string, unknown> = {}) =>
+    call('posOrders:acceptOnlinePickup', { token: cashier.token, id, ...args }, { external: true });
+  async function rejectsAccept(id: string, code: string, args: Record<string, unknown>) {
+    try {
+      await accept(id, args);
+      return false;
+    } catch (error) {
+      return String(error).includes(code);
+    }
+  }
+  check('pickup acceptance rejects requests without staff credentials',
+    await rejectsAccept(onlinePickupId, 'UNAUTHORIZED', { token: undefined }));
+  check('pickup acceptance cannot change a POS sale',
+    await rejectsAccept(orderId, 'NOT_ONLINE_PICKUP', { readyMinutes: 20 }));
+  check('pickup acceptance rejects invalid preparation time',
+    await rejectsAccept(onlinePickupId, 'INVALID_PICKUP_ETA', { readyMinutes: 0 }));
+  const accepted = await accept(onlinePickupId);
+  check('accepting a scheduled pickup saves promised and requested times without completing or marking it paid',
+    accepted.accepted_at != null && accepted.ready_at === slot && accepted.scheduled_for === slot &&
+    accepted.status === 'pending' && accepted.payment_method === 'CASH', accepted);
+  const retried = await accept(onlinePickupId, { readyMinutes: 30 });
+  check('accepting twice cannot change the saved pickup time',
+    retried.accepted_at === accepted.accepted_at && retried.ready_at === accepted.ready_at, retried);
+  const persisted = await call('posOrders:getOrder', { token: cashier.token, id: onlinePickupId }, { external: true });
+  check('staff order details reload with the saved pickup time and original item',
+    persisted.ready_at === slot && persisted.order_items?.[0]?.product_id === menuId, persisted);
+
+  const asapId = crypto.randomUUID();
+  await raw.insert('posOrders', {
+    clientId: asapId, subtotal: 20, tax: 0, total: 20, status: 'pending',
+    orderSource: 'online', orderType: 'takeaway', paymentMethod: 'cash', timestamp: Date.now(),
+  });
+  check('ASAP acceptance requires staff to select a pickup estimate',
+    await rejectsAccept(asapId, 'INVALID_PICKUP_ETA', {}));
+  const asap = await accept(asapId, { readyMinutes: 25 });
+  check('ASAP acceptance promises the selected number of minutes in the future',
+    Date.parse(asap.ready_at) - Date.parse(asap.accepted_at) === 25 * 60_000 && asap.scheduled_for === null, asap);
+
   const server = createServer(handle);
   await new Promise<void>((r) => server.listen(0, r));
   const port = (server.address() as any).port;

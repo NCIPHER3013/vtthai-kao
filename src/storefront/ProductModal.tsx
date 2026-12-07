@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { X, Minus, Plus } from 'lucide-react';
 import type { Product } from '../lib/supabase';
 import { useStorefront } from './StorefrontContext';
-import { isMeatGroup } from '../lib/meatOptions';
+import { isExtraGroup, isMeatGroup } from '../lib/meatOptions';
 import { productImageUrl } from './productMedia';
 import { COMBO_DRINK_GROUP, COMBO_ENTREE_GROUP, isComboPackage, lunchComboGroups } from './lunchCombo';
 import { CustomizationGroupRaw, formatAUD, optionPrice, productPrice } from './types';
@@ -20,12 +20,13 @@ export default function ProductModal({
   const imageUrl = productImageUrl(product);
   const baseGroups = useMemo(() => (product.customizations || []) as CustomizationGroupRaw[], [product]);
 
+  const maxChoices = (g: CustomizationGroupRaw) => isExtraGroup(g) ? 2 : g.max;
   const isOptionSoldOut = (o: any) => variantAvailability[`${product.id}::${o.name}`] === false;
 
   const [selected, setSelected] = useState<Record<string, any[]>>(() => {
     const init: Record<string, any[]> = {};
     baseGroups.forEach((g) => {
-      if (g.required && g.options.length === 1) {
+      if (g.required && !isMeatGroup(g) && g.options.length === 1 && !isOptionSoldOut(g.options[0])) {
         const first = g.options.find((o) => variantAvailability[`${product.id}::${o.name}`] !== false) || g.options[0];
         init[g.name] = [first];
       } else {
@@ -57,8 +58,10 @@ export default function ProductModal({
     if (isLockedGroup(g)) return;
     setSelected((prev) => {
       const current = prev[g.name] || [];
-      if (g.multiple) {
+      if (g.multiple && !isMeatGroup(g)) {
         const exists = current.find((o) => o.name === option.name);
+        const max = maxChoices(g);
+        if (!exists && max != null && current.length >= max) return prev;
         return {
           ...prev,
           [g.name]: exists ? current.filter((o) => o.name !== option.name) : [...current, option],
@@ -74,11 +77,11 @@ export default function ProductModal({
   };
 
   const missingRequired = groups
-    .filter((g) => g.required && !(selected[g.name] || []).length)
+    .filter((g) => g.required && !(selected[g.name] || []).some((o) => !isOptionSoldOut(o)))
     .map((g) => g.name);
   const canAdd = missingRequired.length === 0;
   const meatGroup = groups.find(isMeatGroup);
-  const meatMissing = !!meatGroup && !(selected[meatGroup.name] || []).length;
+  const meatMissing = !!meatGroup?.required && !(selected[meatGroup.name] || []).some((o) => !isOptionSoldOut(o));
   const isLockedGroup = (g: CustomizationGroupRaw) => meatMissing && !isMeatGroup(g);
   const orderedGroups = [...groups].sort((a, b) => Number(isMeatGroup(b)) - Number(isMeatGroup(a)));
 
@@ -138,6 +141,7 @@ export default function ProductModal({
               <div className="text-[13px] font-semibold uppercase tracking-wider text-[color:var(--vt-muted)]">
                 {g.name}
                 {g.required ? ' · required' : ''}
+                {g.multiple && maxChoices(g) != null ? ' · up to ' + maxChoices(g) : ''}
                 {isLockedGroup(g) && <span className="ml-2 normal-case tracking-normal text-[color:var(--vt-chili)]">Choose your meat first</span>}
               </div>
               <div className="mt-2 grid gap-2">
@@ -146,14 +150,17 @@ export default function ProductModal({
                   const extra = optionPrice(o, mode);
                   const soldOutOption = isOptionSoldOut(o);
                   const locked = isLockedGroup(g);
+                  const max = maxChoices(g);
+                  const full = !isSelected && g.multiple && max != null && (selected[g.name] || []).length >= max;
                   return (
                     <button
                       key={o.name}
                       type="button"
-                      disabled={soldOutOption || locked}
+                      disabled={soldOutOption || locked || full}
+                      aria-pressed={isSelected}
                       onClick={() => toggle(g, o)}
                       className={`flex items-center justify-between rounded-xl border px-4 py-3 text-sm transition-colors ${
-                        locked
+                        locked || full
                           ? 'border-[color:var(--vt-border)] opacity-40 cursor-not-allowed'
                           : soldOutOption
                           ? 'border-[color:var(--vt-border)] opacity-40 line-through cursor-not-allowed'
