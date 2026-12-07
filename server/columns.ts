@@ -214,6 +214,8 @@ export const COLUMNS: Record<string, Record<string, 'json' | 'ts' | 'gen' | 'pla
   "source": "plain",
   "client_id": "plain",
   "scheduled_for": "ts",
+  "accepted_at": "ts",
+  "ready_at": "ts",
   "order_source": "plain",
   "delivery_fee": "plain",
   "slip_storage_path": "plain"
