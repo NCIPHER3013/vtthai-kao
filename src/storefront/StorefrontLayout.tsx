@@ -132,7 +132,7 @@ function Footer() {
         <div>
           <div className="vt-overline">Hours</div>
           <ul className="mt-3 space-y-1.5 text-[color:var(--vt-muted)]">
-            <li>Mon – Sun · 11:00 – 22:00</li>
+            <li>Mon – Sun · 16:30 – 21:30</li>
             <li className="text-xs">{DELIVERY_ENABLED ? 'Delivery at the same hours' : 'Online orders are pickup only'}</li>
           </ul>
         </div>
