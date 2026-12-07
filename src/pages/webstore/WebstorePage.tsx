@@ -9,7 +9,7 @@ import { placeWebstoreOrder, fetchWebstoreOrderStatus } from '../../lib/api/onli
 import { fetchWebstoreBootstrap } from '../../lib/api/products';
 import { fetchTableByToken, fetchActiveSession, createTableSession } from '../../lib/api/tables';
 import { SubRecipeIngredient } from '../../types';
-import { isMeatGroup } from '../../lib/meatOptions';
+import { isExtraGroup, isMeatGroup } from '../../lib/meatOptions';
 interface TableInfo {
   id: string;
   table_number: string;
@@ -296,7 +296,7 @@ export default function WebstorePage() {
     const initialOpts: Record<string, CustomizationOption[]> = {};
     product.customizations.forEach(g => {
       initialOpts[g.name] = [];
-      if (g.required && g.options.length === 1) {
+      if (g.required && !isMeatGroup(g) && g.options.length === 1 && variantAvailability[product.id + '::' + g.options[0].name] !== false) {
         initialOpts[g.name] = [g.options[0]];
       }
     });
@@ -307,7 +307,7 @@ export default function WebstorePage() {
     setProductModalOpen(true);
   };
 
-  const toggleOption = (groupName: string, option: CustomizationOption, multiple: boolean) => {
+  const toggleOption = (groupName: string, option: CustomizationOption, multiple: boolean, max?: number) => {
     setSelectedOptions(prev => {
       const current = prev[groupName] || [];
       if (!multiple) {
@@ -317,6 +317,7 @@ export default function WebstorePage() {
         if (isSelected) {
           return { ...prev, [groupName]: current.filter(o => o.name !== option.name) };
         } else {
+          if (max != null && current.length >= max) return prev;
           return { ...prev, [groupName]: [...current, option] };
         }
       }
@@ -1158,8 +1159,9 @@ export default function WebstorePage() {
             <div className="flex-1 overflow-y-auto p-6 space-y-8">
               {[...selectedProduct.customizations].sort((a, b) => Number(isMeatGroup(b)) - Number(isMeatGroup(a))).map(group => {
                 const meatDef = selectedProduct.customizations!.find(g => isMeatGroup(g));
-                const meatMissing = !!meatDef && (!selectedOptions[meatDef.name] || selectedOptions[meatDef.name].length === 0);
+                const meatMissing = !!meatDef?.required && (!selectedOptions[meatDef.name] || selectedOptions[meatDef.name].length === 0);
                 const groupLocked = meatMissing && !isMeatGroup(group);
+                const max = isExtraGroup(group) ? 2 : group.max;
                 return (
                 <div key={group.name}>
                   <div className="flex items-baseline justify-between mb-4">
@@ -1167,15 +1169,17 @@ export default function WebstorePage() {
                     {group.required && <span className="text-[10px] uppercase font-bold text-red-500 tracking-wider">Required</span>}
                     {!group.required && (
                       <span className="text-[10px] uppercase text-theme-ink-dim tracking-wider">
-                        {groupLocked ? 'Choose your meat first' : 'Optional'}
+                        {groupLocked ? 'Choose your meat first' : max != null ? 'Optional · up to ' + max : 'Optional'}
                       </span>
                     )}
                   </div>
 
                   <div className="space-y-3">
                     {group.options.map(option => {
-                      const isAvailable = variantAvailability[`${selectedProduct.id}::${option.name}`] !== false && !groupLocked;
                       const isSelected = !!selectedOptions[group.name]?.find(o => o.name === option.name);
+                      const isSoldOut = variantAvailability[selectedProduct.id + '::' + option.name] === false;
+                      const full = !isSelected && group.multiple && max != null && (selectedOptions[group.name]?.length ?? 0) >= max;
+                      const isAvailable = !isSoldOut && !groupLocked && !full;
                       const optPrice = getEffectivePriceForOption(option);
 
                       return (
@@ -1186,7 +1190,7 @@ export default function WebstorePage() {
                               e.preventDefault();
                               return;
                             }
-                            toggleOption(group.name, option, group.multiple);
+                            toggleOption(group.name, option, group.multiple && !isMeatGroup(group), max);
                           }}
                           className={`flex items-center justify-between p-4 border transition-colors ${
                             !isAvailable 
@@ -1205,7 +1209,7 @@ export default function WebstorePage() {
                               <span className={`text-sm ${isSelected ? 'text-theme-ink font-medium' : 'text-theme-ink-dim'}`}>
                                 {option.name}
                               </span>
-                              {!isAvailable && !groupLocked && (
+                              {isSoldOut && (
                                 <span className="text-[10px] text-red-500 font-bold uppercase tracking-wider mt-0.5">Sold Out</span>
                               )}
                             </div>
