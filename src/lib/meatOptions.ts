@@ -3,7 +3,7 @@ export const EXTRA_GROUP = 'Optional extras';
 export const MEAT_CHOICES = ['Vegetarian / Tofu', 'Chicken', 'Beef', 'Duck', 'Prawn / Seafood'];
 export const EXTRA_CHOICES = ['Extra Chicken', 'Extra Beef', 'Extra Duck', 'Extra Prawn / Seafood'];
 
-const LEGACY_MEAT = ['Protein'];
+const LEGACY_MEAT = ['Protein', 'Select protein'];
 const LEGACY_EXTRA = ['Add extra meat'];
 
 export function isMeatGroup(g: any): boolean {
@@ -49,10 +49,10 @@ export function setExtrasEnabled(groups: any[], enabled: boolean): any[] {
   const idx = findExtraIndex(groups);
   if (idx >= 0) {
     if (!enabled) return groups.filter((_, i) => i !== idx);
-    return groups.map((g, i) => (i === idx ? { ...g, name: EXTRA_GROUP, required: false, multiple: true } : g));
+    return groups.map((g, i) => (i === idx ? { ...g, name: EXTRA_GROUP, required: false, multiple: true, max: 2 } : g));
   }
   if (!enabled) return groups;
-  return [...groups, { name: EXTRA_GROUP, required: false, multiple: true, options: EXTRA_CHOICES.map((n) => makeOption(n)) }];
+  return [...groups, { name: EXTRA_GROUP, required: false, multiple: true, max: 2, options: EXTRA_CHOICES.map((n) => makeOption(n)) }];
 }
 
 export function setOptionPrice(groups: any[], idx: number, name: string, price: number): any[] {

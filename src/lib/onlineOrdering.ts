@@ -277,6 +277,9 @@ const ERROR_MESSAGES: Record<string, string> = {
   INVALID_ADDRESS: 'Please enter your full delivery address.',
   INVALID_NAME: 'Please enter your name.',
   INVALID_ITEMS: 'Your cart is empty or too large.',
+  SELECT_PROTEIN: 'Please remove the affected dish from your cart and add it again with one main protein.',
+  EXTRA_LIMIT: 'Please remove the affected dish and add it again with no more than two extras.',
+  INVALID_PROTEIN_OPTION: 'A protein option has changed. Please remove the dish and add it again.',
   INVALID_QUANTITY: 'One of your items has an invalid quantity.',
   PRODUCT_UNAVAILABLE: 'One of the items in your cart is no longer available. Please remove it and try again.',
 };
