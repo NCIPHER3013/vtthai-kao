@@ -2,6 +2,7 @@
 // Legacy order `id` = posOrders.clientId (client-generated UUID); every other id is a Convex id string.
 import { v } from 'convex/values'
 import { checkOnlineDelivery } from '../shared/onlineDelivery'
+import { validateOrderProtein } from '../shared/orderProtein'
 import { mutation, query } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
 import type { MutationCtx, QueryCtx } from './_generated/server'
@@ -112,6 +113,7 @@ async function priceLines(
     if (opts.requireActive && (!p.is_active || ['sub-recipe', 'extras'].includes((p.category ?? '').toLowerCase())))
       throw new Error(`PRODUCT_UNAVAILABLE: ${it.product_id}`)
     const mods = (it.modifiers ?? []).map(String)
+    if (opts.requireActive) validateOrderProtein(p.name, p.customizations ?? [], mods)
     const unitPrice = unitPriceFor(p, orderType, mods)
     // Public orders (webstore / online) must never sell unpriced items (e.g. entrees/drinks that are only part of the Lunch Combo).
     if (opts.requireActive && !(unitPrice > 0)) throw new Error(`PRODUCT_NOT_ORDERABLE: ${p.name}`)
@@ -159,6 +161,8 @@ async function orderOut(ctx: Ctx, o: Doc<'posOrders'>, withItems = true, get = p
     delivery_name: o.deliveryName ?? null,
     order_type: o.orderType ?? 'takeaway',
     scheduled_for: toIso(o.scheduledFor),
+    accepted_at: toIso(o.acceptedAt),
+    ready_at: toIso(o.readyAt),
     order_source: o.orderSource ?? 'pos',
     delivery_fee: o.deliveryFee ?? 0,
     staff_id: (o.staffId as string | undefined) ?? null,
@@ -504,6 +508,32 @@ export const upsertOrder = mutation({
       })
     }
     return await orderOut(ctx, (await ctx.db.get('posOrders', oid))!, false)
+  },
+})
+
+/** Staff accepts an online pickup without changing payment, stock, or the original scheduled time. */
+export const acceptOnlinePickup = mutation({
+  args: { token, id: v.string(), readyMinutes: v.optional(v.number()) },
+  handler: async (ctx, { token: t, id, readyMinutes }) => {
+    await requireRole(ctx, t, FRONT)
+    const o = await findByClientId(ctx, id)
+    if (!o) throw new Error('NOT_FOUND: order')
+    if (o.orderSource !== 'online' || o.orderType !== 'takeaway') {
+      throw new Error('NOT_ONLINE_PICKUP: only online pickup orders can be accepted here')
+    }
+    if (o.acceptedAt != null) return await orderOut(ctx, o, false)
+    if (!['pending', 'preparing', 'ready'].includes(o.status)) {
+      throw new Error('ORDER_NOT_OPEN: this order is no longer open')
+    }
+    const now = Date.now()
+    if (readyMinutes == null ? !(o.scheduledFor && o.scheduledFor > now) :
+      !Number.isInteger(readyMinutes) || readyMinutes < 5 || readyMinutes > 180) {
+      throw new Error('INVALID_PICKUP_ETA: select a ready time and try again')
+    }
+    const readyAt = readyMinutes == null ? o.scheduledFor! : now + readyMinutes * 60_000
+    // A future pre-order remains pending for the kitchen; accepting it is not starting prep.
+    await ctx.db.patch('posOrders', o._id, { acceptedAt: now, readyAt })
+    return await orderOut(ctx, (await ctx.db.get('posOrders', o._id))!, false)
   },
 })
 
