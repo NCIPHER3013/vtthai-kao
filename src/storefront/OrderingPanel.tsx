@@ -66,7 +66,7 @@ export default function OrderingPanel({ hasLunchProducts }: { hasLunchProducts: 
   useEffect(() => {
     if (!cfg.enabled) return;
     if (fulfilment.when === 'asap') {
-      if (!asapAllowed && allTimes.length > 0) setFulfilment({ when: 'scheduled', scheduledFor: allTimes[0] });
+      if (!asapAllowed) setFulfilment({ when: 'scheduled', scheduledFor: allTimes[0] ?? null });
       return;
     }
     if (!isValidTime(fulfilment.scheduledFor)) {

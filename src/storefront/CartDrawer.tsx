@@ -1,12 +1,12 @@
 import { isLunchProduct, isLunchTime } from '../../shared/lunchPolicy';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X, Minus, Plus, Trash2, CheckCircle2, Loader2, ShoppingBag, CalendarClock, Clock, Users } from 'lucide-react';
 import { processOrderAtomic } from '../lib/api/orders';
 import { placeOnlineOrder } from '../lib/api/onlineOrders';
 import { fetchCustomerByEmail, createCustomer } from '../lib/api/customers';
 import { updateTableSession } from '../lib/api/tables';
-import { deliveryFeeFor, formatScheduled, getOpenStatus, onlineOrderErrorMessage } from '../lib/onlineOrdering';
+import { buildSlots, deliveryFeeFor, formatScheduled, getOpenStatus, onlineOrderErrorMessage } from '../lib/onlineOrdering';
 import { useStorefront } from './StorefrontContext';
 import { formatAUD } from './types';
 
@@ -38,6 +38,7 @@ export default function CartDrawer() {
     hasLunchItem,
   } = store;
 
+  const [now, setNow] = useState(() => new Date());
   const [step, setStep] = useState<Step>('cart');
   const [name, setName] = useState(customer?.name || '');
   const [phone, setPhone] = useState('');
@@ -66,12 +67,15 @@ export default function CartDrawer() {
 
   useEffect(() => {
     if (!cartOpen) return;
+    setNow(new Date());
+    const timer = window.setInterval(() => setNow(new Date()), 30000);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close();
     };
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKey);
     return () => {
+      window.clearInterval(timer);
       document.body.style.overflow = '';
       window.removeEventListener('keydown', onKey);
     };
@@ -86,16 +90,33 @@ export default function CartDrawer() {
     setTimeout(() => document.getElementById('ordering-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 250);
   };
 
-  const timingProblem = (): string | null => {
+  const mixedLunch = hasLunchItem && cart.some((line) => !isLunchProduct(line.product));
+  const mixedSlots = useMemo(
+    () => mixedLunch ? buildSlots(cfg, now, { delivery: orderType === 'delivery', lunch: true, includeRegularHours: true }) : [],
+    [cfg, mixedLunch, now, orderType],
+  );
+  const timingProblem = (at = now): string | null => {
     if (isTableMode) return null;
     if (!cfg.enabled) return 'Online ordering is paused right now. Please call us to place your order.';
+    const slots = mixedLunch && at !== now
+      ? buildSlots(cfg, at, { delivery: orderType === 'delivery', lunch: true, includeRegularHours: true })
+      : mixedSlots;
+    if (mixedLunch && slots.length === 0) {
+      return 'No pickup times overlap for Lunch and the other items. Please order them separately.';
+    }
     if (fulfilment.when === 'scheduled') {
       if (!fulfilment.scheduledFor) return 'Please choose a time for your order.';
       if (hasLunchItem && !isLunchTime(Date.parse(fulfilment.scheduledFor))) return 'Please pick a lunch pickup time between 11:00 am and 3:00 pm.';
+      if (mixedLunch) {
+        const selected = Date.parse(fulfilment.scheduledFor);
+        const matches = slots.some(({ times }) =>
+          selected >= Date.parse(times[0].iso) && selected <= Date.parse(times[times.length - 1].iso));
+        if (!matches) return 'Please choose a pickup time that works for all items in your cart.';
+      }
       return null;
     }
     if (hasLunchItem) return 'Lunch specials are pre-order only. Please choose a time for tomorrow or later.';
-    if (!getOpenStatus(cfg, new Date()).canAsap) return 'We are closed for ASAP orders right now. Please choose a time for your order.';
+    if (!getOpenStatus(cfg, at).canAsap) return 'We are closed for ASAP orders right now. Please choose a time for your order.';
     return null;
   };
 
@@ -108,7 +129,7 @@ export default function CartDrawer() {
   };
 
   const submitOrder = async () => {
-    const timing = timingProblem();
+    const timing = timingProblem(new Date());
     if (timing) {
       setErrorMsg(timing);
       setTimeError(cfg.enabled);
@@ -214,8 +235,10 @@ export default function CartDrawer() {
 
   if (!cartOpen) return null;
 
-  const whenLine =
-    fulfilment.when === 'scheduled' && fulfilment.scheduledFor
+  const checkoutProblem = timingProblem();
+  const whenLine = checkoutProblem
+    ? 'No valid time selected'
+    : fulfilment.when === 'scheduled' && fulfilment.scheduledFor
       ? `Scheduled · ${formatScheduled(fulfilment.scheduledFor, cfg.timezone)}`
       : 'ASAP';
 
@@ -364,10 +387,12 @@ export default function CartDrawer() {
                     <span>Total</span>
                     <span>{formatAUD(total)}</span>
                   </div>
+                  {checkoutProblem && <p role="status" className="pt-2 text-sm text-amber-300">{checkoutProblem}</p>}
                   <button
                     type="button"
-                    onClick={() => setStep('details')}
-                    className="mt-3 w-full rounded-full bg-gradient-to-r from-[#ff7a52] to-[color:var(--vt-accent)] py-4 text-sm font-semibold text-white hover:brightness-110"
+                    disabled={!!checkoutProblem}
+                    onClick={() => { if (!timingProblem(new Date())) setStep('details'); }}
+                    className="mt-3 w-full rounded-full bg-gradient-to-r from-[#ff7a52] to-[color:var(--vt-accent)] py-4 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50"
                   >
                     {isTableMode ? 'Add to table order' : 'Continue to checkout'}
                   </button>
@@ -380,10 +405,10 @@ export default function CartDrawer() {
         {step === 'details' && (
           <>
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-              {errorMsg && (
+              {(checkoutProblem || errorMsg) && (
                 <div className="rounded-xl border border-[color:rgba(239,68,68,0.3)] bg-[color:rgba(239,68,68,0.08)] px-4 py-3 text-sm text-[color:var(--vt-chili)]">
-                  {errorMsg}
-                  {timeError && !isTableMode && (
+                  {checkoutProblem || errorMsg}
+                  {(timeError || checkoutProblem) && !isTableMode && (
                     <button type="button" onClick={goChooseTime} className="mt-2 block font-semibold underline">
                       Choose a different time
                     </button>
@@ -462,7 +487,7 @@ export default function CartDrawer() {
               </div>
               <button
                 type="button"
-                disabled={isSubmitting || cart.length === 0}
+                disabled={isSubmitting || cart.length === 0 || !!checkoutProblem}
                 onClick={submitOrder}
                 className="w-full rounded-full bg-gradient-to-r from-[#ff7a52] to-[color:var(--vt-accent)] py-4 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50 flex items-center justify-center gap-2"
               >
