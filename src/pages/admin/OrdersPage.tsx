@@ -10,7 +10,50 @@ import { buildReceiptHTML } from '../../lib/print/receiptTemplate';
 import { printHtml } from '../../lib/print/printHtml';
 import { Pagination } from '../../components/ui/Pagination';
 
-const PICKUP_MINUTES = [10, 15, 20, 25, 30, 35, 40, 45, 60, 75, 90];
+const READY_CHOICES = [15, 20, 30, 45, 60];
+
+export function OnlinePickupAccept({ requestedTime, choosing, busy, error, onOpen, onBack, onAccept }: {
+  requestedTime: string | null;
+  choosing: boolean;
+  busy: boolean;
+  error: string;
+  onOpen: () => void;
+  onBack: () => void;
+  onAccept: (minutes?: number) => void;
+}) {
+  return (
+    <div className="shrink-0 border-t border-theme-border bg-theme-surface-alt px-4 py-3 sm:px-6">
+      {choosing ? (
+        <>
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-sm font-bold text-theme-ink">Accept · ready in</p>
+            <button type="button" onClick={onBack} disabled={busy} aria-label="Back to Accept Order"
+              className="rounded-lg px-3 py-2 text-theme-ink disabled:opacity-60"><X className="h-4 w-4" /></button>
+          </div>
+          <div className="grid grid-cols-5 gap-2" data-testid="accept-times">
+            {READY_CHOICES.map((minutes) => (
+              <button key={minutes} type="button" aria-label={`Accept, ${minutes} minutes`}
+                onClick={() => onAccept(minutes)} disabled={busy}
+                className="rounded-xl bg-emerald-500 px-1 py-3 text-lg font-bold text-black hover:bg-emerald-400 disabled:opacity-60">
+                {minutes}<span className="block text-xs">min</span>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <>
+          {requestedTime && <p className="mb-2 text-sm text-theme-ink">Requested pickup · {requestedTime}</p>}
+          <button type="button" onClick={() => requestedTime ? onAccept() : onOpen()} disabled={busy}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 font-bold text-black hover:bg-emerald-400 disabled:opacity-60">
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
+            {busy ? 'Accepting…' : 'Accept Order'}
+          </button>
+        </>
+      )}
+      {error && <p role="alert" className="mt-2 text-sm text-red-400">{error}</p>}
+    </div>
+  );
+}
 
 export default function OrdersPage() {
   const { storeName } = useSettings();
@@ -20,7 +63,7 @@ export default function OrdersPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 30;
   const [selectedOrder, setSelectedOrder] = useState<OrderWithItems | null>(null);
-  const [pickupTime, setPickupTime] = useState('');
+  const [choosingPickupTime, setChoosingPickupTime] = useState(false);
   const [acceptInProgress, setAcceptInProgress] = useState(false);
   const [acceptError, setAcceptError] = useState('');
   const selectedStatus = selectedOrder?.status?.toLowerCase();
@@ -31,21 +74,23 @@ export default function OrdersPage() {
     Date.parse(selectedOrder.scheduled_for) > Date.now();
 
   function showOrder(order: OrderWithItems) {
-    setPickupTime(order.scheduled_for && Date.parse(order.scheduled_for) > Date.now() ? 'scheduled' : '');
+    setChoosingPickupTime(false);
     setAcceptError('');
     setSelectedOrder(order);
   }
 
-  const needsPickupTime = !pickupTime || (pickupTime === 'scheduled' && !hasFutureRequestedTime);
-
-  async function handleAcceptPickup() {
-    if (!selectedOrder || !canAcceptPickup || needsPickupTime || acceptInProgress) return;
+  async function handleAcceptPickup(readyMinutes?: number) {
+    if (!selectedOrder || !canAcceptPickup || acceptInProgress) return;
+    if (readyMinutes === undefined && (!selectedOrder.scheduled_for || Date.parse(selectedOrder.scheduled_for) <= Date.now())) {
+      setChoosingPickupTime(true);
+      return;
+    }
     const id = selectedOrder.id;
     setAcceptInProgress(true);
     setAcceptError('');
     try {
       const { order_items: _items, ...accepted } = await acceptOnlinePickup(
-        id, pickupTime === 'scheduled' ? undefined : Number(pickupTime)
+        id, readyMinutes
       );
       setOrders((previous) => previous.map((order) => order.id === id ? { ...order, ...accepted } : order));
       setSelectedOrder((order) => order?.id === id ? { ...order, ...accepted } : order);
@@ -304,25 +349,15 @@ export default function OrdersPage() {
             </div>
 
             {canAcceptPickup && (
-              <div className="px-4 pt-3 pb-2 border-t border-theme-border bg-theme-surface-alt shrink-0 sm:px-6">
-                <label htmlFor="pickup-ready-time" className="text-xs font-semibold uppercase tracking-wider text-theme-ink">Pickup ready time</label>
-                <select
-                  id="pickup-ready-time"
-                  aria-describedby={needsPickupTime ? 'pickup-ready-time-hint' : undefined}
-                  className="mt-1.5 w-full rounded-lg border border-theme-border bg-theme-bg px-3 py-2 text-base text-theme-ink"
-                  value={pickupTime}
-                  onChange={(e) => { setPickupTime(e.target.value); setAcceptError(''); }}
-                  disabled={acceptInProgress}
-                >
-                  <option value="">Select a ready time</option>
-                  {hasFutureRequestedTime && selectedOrder.scheduled_for && (
-                    <option value="scheduled">Requested time · {formatScheduled(selectedOrder.scheduled_for, SHOP_TIMEZONE)}</option>
-                  )}
-                  {PICKUP_MINUTES.map((minutes) => <option key={minutes} value={minutes}>{minutes} minutes from now</option>)}
-                </select>
-                {needsPickupTime && <p id="pickup-ready-time-hint" className="mt-2 text-sm text-theme-ink">Choose a pickup ready time to enable Accept Order.</p>}
-                {acceptError && <p role="alert" className="mt-2 text-xs text-red-400">{acceptError}</p>}
-              </div>
+              <OnlinePickupAccept
+                requestedTime={hasFutureRequestedTime && selectedOrder.scheduled_for ? formatScheduled(selectedOrder.scheduled_for, SHOP_TIMEZONE) : null}
+                choosing={choosingPickupTime}
+                busy={acceptInProgress}
+                error={acceptError}
+                onOpen={() => { setAcceptError(''); setChoosingPickupTime(true); }}
+                onBack={() => { setAcceptError(''); setChoosingPickupTime(false); }}
+                onAccept={handleAcceptPickup}
+              />
             )}
             {selectedOrder.accepted_at && selectedOrder.ready_at && (
               <p role="status" className="px-4 py-2 text-xs text-emerald-400 border-t border-theme-border shrink-0 sm:px-6">
@@ -330,18 +365,7 @@ export default function OrdersPage() {
               </p>
             )}
             <div className="p-4 sm:p-6 border-t border-theme-border bg-theme-surface-alt flex items-center justify-between gap-3 shrink-0">
-              {canAcceptPickup ? (
-                <button
-                  type="button"
-                  onClick={handleAcceptPickup}
-                  aria-describedby={needsPickupTime ? 'pickup-ready-time-hint' : undefined}
-                  disabled={needsPickupTime || acceptInProgress}
-                  className="flex items-center gap-2 text-emerald-400 hover:text-emerald-300 text-xs uppercase tracking-wider font-semibold transition-colors disabled:opacity-40"
-                >
-                  {acceptInProgress ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-                  {acceptInProgress ? 'Accepting…' : 'Accept Order'}
-                </button>
-              ) : (selectedStatus === 'pending' || selectedStatus === 'ready' || (selectedStatus === 'preparing' && selectedOrder.accepted_at)) ? (
+              {canAcceptPickup ? null : (selectedStatus === 'pending' || selectedStatus === 'ready' || (selectedStatus === 'preparing' && selectedOrder.accepted_at)) ? (
                 <button 
                   onClick={() => handleUpdateStatus(selectedOrder.id, 'completed')}
                   className="flex items-center gap-2 text-emerald-400 hover:text-emerald-300 text-xs uppercase tracking-wider font-semibold transition-colors"
