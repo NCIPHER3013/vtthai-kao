@@ -1,3 +1,4 @@
+import { isLunchProduct, isLunchTime } from '../../shared/lunchPolicy';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X, Minus, Plus, Trash2, CheckCircle2, Loader2, ShoppingBag, CalendarClock, Clock, Users } from 'lucide-react';
@@ -89,7 +90,9 @@ export default function CartDrawer() {
     if (isTableMode) return null;
     if (!cfg.enabled) return 'Online ordering is paused right now. Please call us to place your order.';
     if (fulfilment.when === 'scheduled') {
-      return fulfilment.scheduledFor ? null : 'Please choose a time for your order.';
+      if (!fulfilment.scheduledFor) return 'Please choose a time for your order.';
+      if (hasLunchItem && !isLunchTime(Date.parse(fulfilment.scheduledFor))) return 'Please pick a lunch pickup time between 11:00 am and 3:00 pm.';
+      return null;
     }
     if (hasLunchItem) return 'Lunch specials are pre-order only. Please choose a time for tomorrow or later.';
     if (!getOpenStatus(cfg, new Date()).canAsap) return 'We are closed for ASAP orders right now. Please choose a time for your order.';
@@ -280,7 +283,7 @@ export default function CartDrawer() {
                         <div className="flex items-start justify-between gap-2">
                           <div className="text-sm font-medium leading-snug">
                             {line.product.name}
-                            {line.product.is_lunch_special && (
+                            {isLunchProduct(line.product) && (
                               <span className="ml-2 rounded-full bg-[color:var(--vt-accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[color:var(--vt-accent)]">
                                 Lunch · pre-order
                               </span>

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { X, Minus, Plus } from 'lucide-react';
 import type { Product } from '../lib/supabase';
 import { useStorefront } from './StorefrontContext';
-import { isExtraGroup, isMeatGroup } from '../lib/meatOptions';
+import { getOrderCustomizationGroups, isExtraGroup, isMeatGroup } from '../lib/meatOptions';
 import { productImageUrl } from './productMedia';
 import { COMBO_DRINK_GROUP, COMBO_ENTREE_GROUP, isComboPackage, lunchComboGroups } from './lunchCombo';
 import { CustomizationGroupRaw, formatAUD, optionPrice, productPrice } from './types';
@@ -18,7 +18,7 @@ export default function ProductModal({
 }) {
   const { mode, addToCart } = useStorefront();
   const imageUrl = productImageUrl(product);
-  const baseGroups = useMemo(() => (product.customizations || []) as CustomizationGroupRaw[], [product]);
+  const baseGroups = useMemo(() => getOrderCustomizationGroups<CustomizationGroupRaw>(product), [product]);
 
   const maxChoices = (g: CustomizationGroupRaw) => isExtraGroup(g) ? 2 : g.max;
   const isOptionSoldOut = (o: any) => variantAvailability[`${product.id}::${o.name}`] === false;

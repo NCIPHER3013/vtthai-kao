@@ -36,8 +36,10 @@ export default function OrdersPage() {
     setSelectedOrder(order);
   }
 
+  const needsPickupTime = !pickupTime || (pickupTime === 'scheduled' && !hasFutureRequestedTime);
+
   async function handleAcceptPickup() {
-    if (!selectedOrder || !canAcceptPickup || !pickupTime || acceptInProgress) return;
+    if (!selectedOrder || !canAcceptPickup || needsPickupTime || acceptInProgress) return;
     const id = selectedOrder.id;
     setAcceptInProgress(true);
     setAcceptError('');
@@ -306,6 +308,7 @@ export default function OrdersPage() {
                 <label htmlFor="pickup-ready-time" className="text-xs font-semibold uppercase tracking-wider text-theme-ink">Pickup ready time</label>
                 <select
                   id="pickup-ready-time"
+                  aria-describedby={needsPickupTime ? 'pickup-ready-time-hint' : undefined}
                   className="mt-1.5 w-full rounded-lg border border-theme-border bg-theme-bg px-3 py-2 text-base text-theme-ink"
                   value={pickupTime}
                   onChange={(e) => { setPickupTime(e.target.value); setAcceptError(''); }}
@@ -317,6 +320,7 @@ export default function OrdersPage() {
                   )}
                   {PICKUP_MINUTES.map((minutes) => <option key={minutes} value={minutes}>{minutes} minutes from now</option>)}
                 </select>
+                {needsPickupTime && <p id="pickup-ready-time-hint" className="mt-2 text-sm text-theme-ink">Choose a pickup ready time to enable Accept Order.</p>}
                 {acceptError && <p role="alert" className="mt-2 text-xs text-red-400">{acceptError}</p>}
               </div>
             )}
@@ -330,7 +334,8 @@ export default function OrdersPage() {
                 <button
                   type="button"
                   onClick={handleAcceptPickup}
-                  disabled={!pickupTime || (pickupTime === 'scheduled' && !hasFutureRequestedTime) || acceptInProgress}
+                  aria-describedby={needsPickupTime ? 'pickup-ready-time-hint' : undefined}
+                  disabled={needsPickupTime || acceptInProgress}
                   className="flex items-center gap-2 text-emerald-400 hover:text-emerald-300 text-xs uppercase tracking-wider font-semibold transition-colors disabled:opacity-40"
                 >
                   {acceptInProgress ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}

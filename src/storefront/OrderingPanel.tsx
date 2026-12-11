@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bike, Store, Clock, CalendarClock, Info } from 'lucide-react';
+import { isLunchProduct, LUNCH_TIMEZONE } from '../../shared/lunchPolicy';
 import { DELIVERY_ENABLED } from '../../shared/onlineDelivery';
 import { buildSlots, describeHours, formatDayLabel, formatHM, formatTime, getOpenStatus, zonedParts, zonedToUtc } from '../lib/onlineOrdering';
 import { useStorefront } from './StorefrontContext';
@@ -19,7 +20,7 @@ const tileOn = 'border-[color:var(--vt-accent)] bg-[color:var(--vt-accent-soft)]
 const tileOff = 'border-[color:var(--vt-border)] hover:border-[color:var(--vt-muted)]';
 
 export default function OrderingPanel({ hasLunchProducts }: { hasLunchProducts: boolean }) {
-  const { mode, setMode, onlineConfig: cfg, fulfilment, setFulfilment, hasLunchItem } = useStorefront();
+  const { mode, setMode, onlineConfig: cfg, fulfilment, setFulfilment, hasLunchItem, cart } = useStorefront();
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -28,15 +29,17 @@ export default function OrderingPanel({ hasLunchProducts }: { hasLunchProducts: 
   }, []);
 
   const status = useMemo(() => getOpenStatus(cfg, now), [cfg, now]);
+  const hasRegularItem = hasLunchItem && cart.some((line) => !isLunchProduct(line.product));
+  const timeZone = hasLunchItem ? LUNCH_TIMEZONE : cfg.timezone;
   const slots = useMemo(
-    () => buildSlots(cfg, now, { delivery: mode === 'delivery', lunch: hasLunchItem }),
-    [cfg, now, mode, hasLunchItem]
+    () => buildSlots(cfg, now, { delivery: mode === 'delivery', lunch: hasLunchItem, includeRegularHours: hasRegularItem }),
+    [cfg, now, mode, hasLunchItem, hasRegularItem]
   );
   const allTimes = useMemo(() => slots.flatMap((d) => d.times.map((t) => t.iso)), [slots]);
   const asapAllowed = cfg.enabled && status.canAsap && !hasLunchItem;
 
   const dayKeyOf = (iso: string) => {
-    const p = zonedParts(new Date(iso), cfg.timezone);
+    const p = zonedParts(new Date(iso), timeZone);
     return `${p.y}-${p.m}-${p.d}`;
   };
   const dayRanges = useMemo(
@@ -45,13 +48,13 @@ export default function OrderingPanel({ hasLunchProducts }: { hasLunchProducts: 
         key: d.key,
         start: new Date(d.times[0].iso).getTime(),
         end: new Date(d.times[d.times.length - 1].iso).getTime(),
-        startMin: zonedParts(new Date(d.times[0].iso), cfg.timezone).minutes,
-        endMin: zonedParts(new Date(d.times[d.times.length - 1].iso), cfg.timezone).minutes,
-        y: zonedParts(new Date(d.times[0].iso), cfg.timezone).y,
-        m: zonedParts(new Date(d.times[0].iso), cfg.timezone).m,
-        d: zonedParts(new Date(d.times[0].iso), cfg.timezone).d,
+        startMin: zonedParts(new Date(d.times[0].iso), timeZone).minutes,
+        endMin: zonedParts(new Date(d.times[d.times.length - 1].iso), timeZone).minutes,
+        y: zonedParts(new Date(d.times[0].iso), timeZone).y,
+        m: zonedParts(new Date(d.times[0].iso), timeZone).m,
+        d: zonedParts(new Date(d.times[0].iso), timeZone).d,
       })),
-    [slots, cfg.timezone]
+    [slots, timeZone]
   );
   const isValidTime = (iso: string | null) => {
     if (!iso) return false;
@@ -79,7 +82,7 @@ export default function OrderingPanel({ hasLunchProducts }: { hasLunchProducts: 
   const [timeError, setTimeError] = useState('');
   useEffect(() => {
     if (fulfilment.scheduledFor && isValidTime(fulfilment.scheduledFor)) {
-      setTimeText(minToInput(zonedParts(new Date(fulfilment.scheduledFor), cfg.timezone).minutes));
+      setTimeText(minToInput(zonedParts(new Date(fulfilment.scheduledFor), timeZone).minutes));
       setTimeError('');
     }
   }, [fulfilment.scheduledFor]);
@@ -89,7 +92,7 @@ export default function OrderingPanel({ hasLunchProducts }: { hasLunchProducts: 
     if (!selectedRange || !/^\d{1,2}:\d{2}$/.test(text)) return;
     const [hh, mm] = text.split(':').map((x) => parseInt(x, 10));
     const mins = hh * 60 + mm;
-    const iso = zonedToUtc(selectedRange.y, selectedRange.m, selectedRange.d, mins, cfg.timezone).toISOString();
+    const iso = zonedToUtc(selectedRange.y, selectedRange.m, selectedRange.d, mins, timeZone).toISOString();
     if (mins < selectedRange.startMin || mins > selectedRange.endMin || !isValidTime(iso)) {
       setTimeError(`Please choose a time between ${formatTimeMin(selectedRange.startMin)} and ${formatTimeMin(selectedRange.endMin)}.`);
       return;
@@ -97,7 +100,7 @@ export default function OrderingPanel({ hasLunchProducts }: { hasLunchProducts: 
     setTimeError('');
     setFulfilment({ when: 'scheduled', scheduledFor: iso });
   };
-  const selectedTime = fulfilment.scheduledFor && isValidTime(fulfilment.scheduledFor) ? { iso: fulfilment.scheduledFor, label: formatTime(new Date(fulfilment.scheduledFor), cfg.timezone) } : null;
+  const selectedTime = fulfilment.scheduledFor && isValidTime(fulfilment.scheduledFor) ? { iso: fulfilment.scheduledFor, label: formatTime(new Date(fulfilment.scheduledFor), timeZone) } : null;
   const formatTimeMin = (m: number) => formatHM(minToInput(m));
   const prepDelivery = cfg.prep_minutes + cfg.delivery_extra_minutes;
 
@@ -246,12 +249,12 @@ export default function OrderingPanel({ hasLunchProducts }: { hasLunchProducts: 
         </div>
       )}
       {cfg.enabled && allTimes.length === 0 && (
-        <div className="mt-4 text-xs text-amber-400">No pre-order times are available right now.</div>
+        <div className="mt-4 text-xs text-amber-400">{hasRegularItem ? 'No pickup times overlap for Lunch and the other items. Please order them separately.' : 'No pre-order times are available right now.'}</div>
       )}
 
       {(hasLunchProducts || hasLunchItem) && cfg.lunch.enabled && (
         <div className="mt-5 rounded-xl border border-[color:var(--vt-line)] bg-[color:rgba(255,255,255,0.02)] px-4 py-3 text-xs leading-relaxed text-[color:var(--vt-muted)]">
-          <b className="text-[color:var(--vt-text)]">Lunch specials are pre-order only.</b> Book for tomorrow or later{cfg.lunch.end_time ? `, up to ${formatHM(cfg.lunch.end_time)}` : ''}.
+          <b className="text-[color:var(--vt-text)]">Lunch specials are pre-order only.</b> Pick a lunch pickup time between 11:00 am and 3:00 pm.
           {hasLunchItem && <span className="text-[color:var(--vt-accent)]"> Your cart has a lunch special — pick a day and time above.</span>}
         </div>
       )}

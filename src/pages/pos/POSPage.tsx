@@ -8,6 +8,7 @@ import { fetchRecipes, fetchStockItems, upsertOrder, insertOrderItems, deleteOrd
 import { fetchAllSubRecipeIngredients } from '../../lib/api/recipes';
 import { fetchTableOrder, closeTable } from '../../lib/api/tableOps';
 import { updateGiftCard, createGiftCards, createGiftCardTransaction } from '../../lib/api/giftcards';
+import { getOrderCustomizationGroups } from '../../lib/meatOptions';
 import { DbError } from '../../lib/api/errors';
 
 const BANK_INFO = {
@@ -228,7 +229,7 @@ export default function POSPage() {
   const getOptionPriceAdj = (opt: any, currentOrderType: string) => {
     if (currentOrderType === 'delivery' && opt.price_delivery !== undefined && opt.price_delivery !== null) return Number(opt.price_delivery);
     if (currentOrderType === 'takeaway' && opt.price_takeaway !== undefined && opt.price_takeaway !== null) return Number(opt.price_takeaway);
-    return Number(opt.price_adjustment !== undefined && opt.price_adjustment !== null ? opt.price_adjustment : (opt.price || 0));
+    return Number(opt.price_adjustment !== undefined && opt.price_adjustment !== null ? opt.price_adjustment : (opt.priceAdjustment ?? opt.price ?? 0));
   };
 
   const getItemPrice = (item: CartItem, currentOrderType: string) => {
@@ -273,7 +274,7 @@ export default function POSPage() {
   }, [cart, taxRate, orderType, appliedGiftCard]);
 
   const handleProductClick = (product: Product) => {
-    if (product.customizations && product.customizations.length > 0) {
+    if (getOrderCustomizationGroups(product).length > 0) {
       setSelectedProduct(product);
       setIsModifierModalOpen(true);
     } else {

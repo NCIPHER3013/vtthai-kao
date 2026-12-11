@@ -3,6 +3,8 @@
 import { v } from 'convex/values'
 import { checkOnlineDelivery } from '../shared/onlineDelivery'
 import { validateOrderProtein } from '../shared/orderProtein'
+import { isLunchProduct, isLunchTime, LUNCH_END, LUNCH_TIMEZONE } from '../shared/lunchPolicy'
+import { validateLunchModifiers } from '../shared/lunchModifiers'
 import { mutation, query } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
 import type { MutationCtx, QueryCtx } from './_generated/server'
@@ -91,7 +93,7 @@ async function priceLines(
   ctx: Ctx,
   items: Array<InLine>,
   orderType: string | undefined,
-  opts: { requireActive?: boolean; requireKnown?: boolean } = {},
+  opts: { requireActive?: boolean; requireKnown?: boolean; lunchComboChoices?: boolean } = {},
 ): Promise<Array<Line>> {
   const get = productCache(ctx)
   const out: Array<Line> = []
@@ -113,7 +115,8 @@ async function priceLines(
     if (opts.requireActive && (!p.is_active || ['sub-recipe', 'extras'].includes((p.category ?? '').toLowerCase())))
       throw new Error(`PRODUCT_UNAVAILABLE: ${it.product_id}`)
     const mods = (it.modifiers ?? []).map(String)
-    if (opts.requireActive) validateOrderProtein(p.name, p.customizations ?? [], mods)
+    if (isLunchProduct(p)) validateLunchModifiers(p.name, p.customizations ?? [], mods, opts.lunchComboChoices === true, !opts.requireActive)
+    else if (opts.requireActive) validateOrderProtein(p.name, p.customizations ?? [], mods)
     const unitPrice = unitPriceFor(p, orderType, mods)
     // Public orders (webstore / online) must never sell unpriced items (e.g. entrees/drinks that are only part of the Lunch Combo).
     if (opts.requireActive && !(unitPrice > 0)) throw new Error(`PRODUCT_NOT_ORDERABLE: ${p.name}`)
@@ -128,6 +131,10 @@ async function priceLines(
     })
   }
   return out
+}
+
+function hasLunchProduct(lines: Line[]) {
+  return lines.some((line) => line.product && isLunchProduct(line.product))
 }
 
 async function insertLines(ctx: MutationCtx, orderId: Id<'posOrders'>, lines: Array<Line>) {
@@ -405,6 +412,7 @@ export const processOrder = mutation({
     if (a.items.length === 0 || a.items.length > 200) throw new Error('INVALID_ITEMS')
     const status = a.status ?? 'pending'
     const lines = await priceLines(ctx, a.items, a.orderType, { requireKnown: true })
+    if (hasLunchProduct(lines) && !isLunchTime(Date.now())) throw new Error('LUNCH_SLOT_INVALID')
     const customerId = normCustomer(ctx, a.customerId)
     const shiftId = normShift(ctx, a.shiftId)
 
@@ -668,6 +676,7 @@ export const placeWebstoreOrder = mutation({
     if (a.orderType === 'dine_in' && !table) throw new Error('TABLE_NOT_FOUND')
 
     const lines = await priceLines(ctx, a.items, a.orderType, { requireActive: true, requireKnown: true })
+    if (hasLunchProduct(lines) && !isLunchTime(Date.now())) throw new Error('LUNCH_SLOT_INVALID')
     const addSub = round2(lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0))
     const rate = await webTaxRate(ctx)
     const customerId = normCustomer(ctx, a.customerId)
@@ -818,7 +827,7 @@ export const placeOnlineOrder = mutation({
     const feeCfg = Number(cfg.delivery_fee ?? 8)
     const freeThr = Number(cfg.free_delivery_threshold ?? 250)
     const lunchEnabled = cfg.lunch.enabled !== false
-    const lunchEnd = cfg.lunch.end_time ? toMin(String(cfg.lunch.end_time)) : 24 * 60
+    const lunchEnd = cfg.lunch.end_time ? toMin(String(cfg.lunch.end_time)) : LUNCH_END
     const lunchDays = Number(cfg.lunch.min_days_ahead ?? 1)
 
     const type = String(p?.order_type ?? '')
@@ -838,8 +847,9 @@ export const placeOnlineOrder = mutation({
     if (pay !== 'CASH' && pay !== 'CARD') pay = 'CASH'
     if (items.length === 0 || items.length > 60) throw new Error('INVALID_ITEMS')
 
-    const lines = await priceLines(ctx, items, type, { requireActive: true, requireKnown: true })
-    const hasLunch = lines.some((l) => l.product?.is_lunch_special)
+    const lines = await priceLines(ctx, items, type, { requireActive: true, requireKnown: true, lunchComboChoices: true })
+    const hasLunch = hasLunchProduct(lines)
+    const hasOtherProducts = lines.some((line) => line.product && !isLunchProduct(line.product))
     // the first line carries the order note unless it has its own
     if (note && lines.length > 0 && !lines[0].note) lines[0].note = note
     const subtotal = round2(lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0))
@@ -858,11 +868,15 @@ export const placeOnlineOrder = mutation({
       const lt = localParts(sched, tz)
       const w = window(lt.dow)
       if (!w) throw new Error('SLOT_OUTSIDE_HOURS')
-      if (lt.minutes < toMin(w.open) || lt.minutes > toMin(w.close) - lastBefore) throw new Error('SLOT_OUTSIDE_HOURS')
       if (hasLunch) {
         if (!lunchEnabled) throw new Error('LUNCH_DISABLED')
-        if (lt.dayIndex < local.dayIndex + lunchDays || lt.minutes > lunchEnd) throw new Error('LUNCH_SLOT_INVALID')
+        const lunchSlot = localParts(sched, LUNCH_TIMEZONE)
+        const lunchNow = localParts(now, LUNCH_TIMEZONE)
+        if (!isLunchTime(sched) || lunchSlot.dayIndex < lunchNow.dayIndex + lunchDays || lunchSlot.minutes > lunchEnd)
+          throw new Error('LUNCH_SLOT_INVALID')
       }
+      if ((!hasLunch || hasOtherProducts) && (lt.minutes < toMin(w.open) || lt.minutes > toMin(w.close) - lastBefore))
+        throw new Error('SLOT_OUTSIDE_HOURS')
     }
 
     const fee = type === 'delivery' && subtotal < freeThr ? feeCfg : 0

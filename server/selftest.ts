@@ -126,6 +126,90 @@ async function main() {
   check('online scheduled pickup is still allowed without delivery fees',
     onlinePickup.order_id === onlinePickupId && onlinePickup.delivery_fee === 0 && onlinePickup.scheduled_for === slot, onlinePickup);
 
+  const meat = { name: 'Select meat', required: true, options: [{ name: 'Chicken', priceAdjustment: 0 }] };
+  const oldExtras = { name: 'Optional extras', multiple: true, options: [{ name: 'Extra Chicken', priceAdjustment: 0 }] };
+  const combo = 'Lunch Combo (+ 2-piece entrée + drink)';
+  const lunchId = await raw.insert('menus', {
+    title: 'Lunch test', category: 'Lunch Menu', heat: 'Mild', available: true, description: 'Choice of chicken. Add fried egg +$4.',
+    variants: [
+      { label: 'Lunch Menu', prices: { takeaway: 14.90, dineIn: 14.90, delivery: 14.90 } },
+      { label: combo, prices: { takeaway: 19.90, dineIn: 19.90, delivery: 19.90 } },
+    ],
+    customizations: [meat, oldExtras],
+  });
+  const dinnerId = await raw.insert('menus', {
+    title: 'Dinner test', category: 'Noodles', heat: 'Mild', available: true,
+    prices: { takeaway: 19.90, dineIn: 19.90, delivery: 19.90 },
+    customizations: [meat, { ...oldExtras, options: [{ name: 'Extra Chicken', priceAdjustment: 4 }] }],
+  });
+  const lunchChoices = ['Package: ' + combo, 'Select meat: Chicken', 'Choose 1 entrée (2 pieces): Chicken Satay', 'Choose 1 drink: Coconut Juice'];
+  const lunchLine = (modifiers = lunchChoices) => ({ product_id: lunchId, quantity: 1, modifiers });
+  const placeLunch = (modifiers = lunchChoices, scheduled_for?: string) => call('posOrders:placeOnlineOrder', { p: {
+    order_id: crypto.randomUUID(), order_type: 'takeaway', customer_name: 'Lunch test', phone: '0400000000',
+    scheduled_for, items: [lunchLine(modifiers)],
+  } }, { external: true });
+  const rejects = async (action: () => Promise<unknown>, code: string) => {
+    try { await action(); return false; } catch (error) { return String(error).includes(code); }
+  };
+  const decNow = Date.parse('2026-12-10T07:47:00Z');
+  const realNow = Date.now;
+  try {
+    Date.now = () => decNow;
+    check('unflagged Lunch Menu cannot be ordered ASAP at 18:47 Melbourne',
+      await rejects(() => placeLunch(), 'LUNCH_PREORDER_ONLY'));
+    check('stale Lunch extras rejected even before catalog migration', await rejects(
+      () => placeLunch([...lunchChoices, 'Optional extras: Extra Chicken'], '2026-12-11T01:00:00Z'), 'INVALID_LUNCH_OPTION'));
+    check('scheduled lunch at 10:59 and 15:00 Melbourne rejected',
+      await rejects(() => placeLunch(lunchChoices, '2026-12-10T23:59:00Z'), 'LUNCH_SLOT_INVALID')
+      && await rejects(() => placeLunch(lunchChoices, '2026-12-11T04:00:00Z'), 'LUNCH_SLOT_INVALID'));
+    check('old guest webstore cannot bypass Lunch window', await rejects(() => call('posOrders:placeWebstoreOrder', {
+      orderId: crypto.randomUUID(), orderType: 'takeaway', items: [lunchLine()],
+    }, { external: true }), 'LUNCH_SLOT_INVALID'));
+    check('staff POS cannot place dinner-time Lunch', await rejects(() => call('posOrders:processOrder', {
+      token: cashier.token, orderId: crypto.randomUUID(), subtotal: 19.90, tax: 0, total: 19.90, paymentMethod: 'cash',
+      orderType: 'takeaway', items: [lunchLine()],
+    }, { external: true }), 'LUNCH_SLOT_INVALID'));
+    const migration = readFileSync('supabase/migrations/20261210080000_vermont_lunch_catalog.sql', 'utf8');
+    await db.exec(migration);
+    await db.exec(migration);
+    const lunch = await raw.get('menus', lunchId);
+    const dinner = await raw.get('menus', dinnerId);
+    check('migration removes only lunch meat extras and adds one paid egg option',
+      JSON.stringify(lunch?.customizations?.map((g: any) => g.name)) === JSON.stringify(['Select meat', 'Add fried egg']) &&
+      lunch?.customizations?.[1]?.options?.[0]?.priceAdjustment === 4 &&
+      dinner?.customizations?.[1]?.name === 'Optional extras', { lunch: lunch?.customizations, dinner: dinner?.customizations });
+    check('unknown Lunch group and missing combo drink rejected',
+      await rejects(() => placeLunch([...lunchChoices, 'Extras: Extra Chicken'], '2026-12-11T01:00:00Z'), 'INVALID_LUNCH_OPTION') &&
+      await rejects(() => placeLunch(lunchChoices.slice(0, -1), '2026-12-11T01:00:00Z'), 'INVALID_LUNCH_OPTION'));
+    const withEgg = await placeLunch([...lunchChoices, 'Add fried egg: Fried Egg'], '2026-12-11T01:00:00Z');
+    check('valid noon Lunch Combo with egg charges $23.90 before tax', withEgg.subtotal === 23.90, withEgg);
+    const lunchSlots = buildSlots(DEFAULT_ONLINE_CONFIG, new Date(decNow), { delivery: false, lunch: true });
+    check('public lunch slots are available at 11:00–14:45 even when dinner opens at 16:30',
+      lunchSlots[0]?.times[0]?.iso === '2026-12-11T00:00:00.000Z' &&
+      lunchSlots[0]?.times.at(-1)?.iso === '2026-12-11T03:45:00.000Z');
+    const dinnerOrder = await call('posOrders:placeOnlineOrder', { p: {
+      order_id: crypto.randomUUID(), order_type: 'takeaway', customer_name: 'Dinner test', phone: '0400000000',
+      items: [{ product_id: dinnerId, quantity: 1, modifiers: ['Select meat: Chicken', 'Optional extras: Extra Chicken'] }],
+    } }, { external: true });
+    check('Dinner retains the paid Extra Chicken', dinnerOrder.subtotal === 23.90, dinnerOrder);
+    Date.now = () => Date.parse('2026-12-11T01:00:00Z');
+    const lunchCashier = await call('posAuth:loginPin', { pin: '1234' }, { external: true });
+    const staffLunchId = crypto.randomUUID();
+    const staffLunch = (modifiers: string[]) => call('posOrders:processOrder', {
+      token: lunchCashier.token, orderId: staffLunchId, subtotal: 18.90, tax: 0, total: 18.90, paymentMethod: 'cash',
+      orderType: 'takeaway', items: [lunchLine(modifiers)],
+    }, { external: true });
+    check('staff Lunch supports existing modifier format and rejects unlisted extras',
+      await rejects(() => staffLunch(['Lunch Menu', 'Chicken', 'Extra Chicken']), 'INVALID_LUNCH_OPTION'));
+    const posLunch = await staffLunch(['Lunch Menu', 'Chicken', 'Fried Egg (+$4.00)']);
+    const staffSaved = await call('posOrders:getOrder', { token: lunchCashier.token, id: staffLunchId }, { external: true });
+    check('valid staff Lunch does not regress after adding server validation',
+      posLunch?.[0]?.order_id === staffLunchId && staffSaved?.order_items?.[0]?.unit_price === 18.90,
+      { price: staffSaved?.order_items?.[0]?.unit_price });
+  } finally {
+    Date.now = realNow;
+  }
+
   const accept = (id: string, args: Record<string, unknown> = {}) =>
     call('posOrders:acceptOnlinePickup', { token: cashier.token, id, ...args }, { external: true });
   async function rejectsAccept(id: string, code: string, args: Record<string, unknown>) {

@@ -25,6 +25,7 @@ export interface Product {
   price: number;
   price_takeaway?: number;
   price_delivery?: number;
+  is_lunch_special?: boolean;
   customizations?: CustomizationGroup[];
   category: Category;
   color_label?: string;

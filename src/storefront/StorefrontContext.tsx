@@ -1,3 +1,4 @@
+import { isLunchProduct } from '../../shared/lunchPolicy';
 import React, { createContext, useContext, useMemo, useState } from 'react';
 import { DELIVERY_ENABLED } from '../../shared/onlineDelivery';
 import type { Product } from '../lib/supabase';
@@ -110,7 +111,7 @@ export function StorefrontProvider({ children }: { children: React.ReactNode }) 
       setOnlineConfig,
       fulfilment,
       setFulfilment,
-      hasLunchItem: cart.some((l) => !!l.product.is_lunch_special),
+      hasLunchItem: cart.some((l) => isLunchProduct(l.product)),
       count: cart.reduce((s, l) => s + l.qty, 0),
       subtotal: cart.reduce((s, l) => s + l.unitPrice * l.qty, 0),
     }),

@@ -9,7 +9,7 @@ import { placeWebstoreOrder, fetchWebstoreOrderStatus } from '../../lib/api/onli
 import { fetchWebstoreBootstrap } from '../../lib/api/products';
 import { fetchTableByToken, fetchActiveSession, createTableSession } from '../../lib/api/tables';
 import { SubRecipeIngredient } from '../../types';
-import { isExtraGroup, isMeatGroup } from '../../lib/meatOptions';
+import { getOrderCustomizationGroups, isExtraGroup, isMeatGroup } from '../../lib/meatOptions';
 interface TableInfo {
   id: string;
   table_number: string;
@@ -288,13 +288,14 @@ export default function WebstorePage() {
   }, [cart, taxRate]);
 
   const handleProductClick = (product: Product) => {
-    if (!product.customizations || product.customizations.length === 0) {
+    const groups = getOrderCustomizationGroups(product);
+    if (groups.length === 0) {
       addToCart(product);
       return;
     }
 
     const initialOpts: Record<string, CustomizationOption[]> = {};
-    product.customizations.forEach(g => {
+    groups.forEach(g => {
       initialOpts[g.name] = [];
       if (g.required && !isMeatGroup(g) && g.options.length === 1 && variantAvailability[product.id + '::' + g.options[0].name] !== false) {
         initialOpts[g.name] = [g.options[0]];
@@ -306,6 +307,8 @@ export default function WebstorePage() {
     setSelectedQty(1);
     setProductModalOpen(true);
   };
+
+  const selectedGroups = selectedProduct ? getOrderCustomizationGroups(selectedProduct) : [];
 
   const toggleOption = (groupName: string, option: CustomizationOption, multiple: boolean, max?: number) => {
     setSelectedOptions(prev => {
@@ -1142,7 +1145,7 @@ export default function WebstorePage() {
       )}
 
       {/* Product Options Modal */}
-      {productModalOpen && selectedProduct && selectedProduct.customizations && (
+      {productModalOpen && selectedProduct && selectedGroups.length > 0 && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm cursor-pointer" onClick={() => setProductModalOpen(false)}></div>
           <div className="relative bg-theme-bg w-full max-w-lg shadow-2xl flex flex-col max-h-[90vh] overflow-hidden animate-in zoom-in-95 duration-200">
@@ -1157,8 +1160,8 @@ export default function WebstorePage() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-6 space-y-8">
-              {[...selectedProduct.customizations].sort((a, b) => Number(isMeatGroup(b)) - Number(isMeatGroup(a))).map(group => {
-                const meatDef = selectedProduct.customizations!.find(g => isMeatGroup(g));
+              {[...selectedGroups].sort((a, b) => Number(isMeatGroup(b)) - Number(isMeatGroup(a))).map(group => {
+                const meatDef = selectedGroups.find(isMeatGroup);
                 const meatMissing = !!meatDef?.required && (!selectedOptions[meatDef.name] || selectedOptions[meatDef.name].length === 0);
                 const groupLocked = meatMissing && !isMeatGroup(group);
                 const max = isExtraGroup(group) ? 2 : group.max;
@@ -1244,7 +1247,7 @@ export default function WebstorePage() {
               <button
                 onClick={() => {
                   let missing = false;
-                  selectedProduct.customizations?.forEach(g => {
+                  selectedGroups.forEach(g => {
                     if (g.required && (!selectedOptions[g.name] || selectedOptions[g.name].length === 0)) {
                       missing = true;
                     }

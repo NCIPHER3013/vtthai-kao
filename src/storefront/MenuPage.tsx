@@ -8,13 +8,14 @@ import { calculateProductAvailability } from '../lib/inventoryUtils';
 import type { Product, SubRecipeIngredient } from '../lib/supabase';
 import { useStorefront } from './StorefrontContext';
 import ProductModal from './ProductModal';
+import { getOrderCustomizationGroups } from '../lib/meatOptions';
 import { isComboOnlyPlaceholder } from './lunchCombo';
 import MenuFoodGallery from './MenuFoodGallery';
 import { productImageUrl } from './productMedia';
 import { DELIVERY_ENABLED } from '../../shared/onlineDelivery';
 import { formatHM, formatScheduled, resolveOnlineConfig } from '../lib/onlineOrdering';
 import OrderingPanel from './OrderingPanel';
-import { CustomizationGroupRaw, formatAUD, isCustomerFacing, productPrice } from './types';
+import { formatAUD, isCustomerFacing, productPrice } from './types';
 
 export default function MenuPage() {
   const store = useStorefront();
@@ -120,7 +121,7 @@ export default function MenuPage() {
   const freeProgress = Math.min(100, (subtotal / Math.max(1, cfg.free_delivery_threshold)) * 100);
 
   const openProduct = (product: Product) => {
-    const hasOptions = ((product.customizations || []) as CustomizationGroupRaw[]).length > 0;
+    const hasOptions = getOrderCustomizationGroups(product).length > 0;
     if (hasOptions) {
       setSelectedProduct(product);
     } else {
@@ -228,7 +229,7 @@ export default function MenuPage() {
           <div className="mt-6 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
             {items.map((p) => {
               const soldOut = productAvailability[p.id] === false && !hasAvailableVariant(p);
-              const hasOptions = ((p.customizations || []) as CustomizationGroupRaw[]).length > 0;
+              const hasOptions = getOrderCustomizationGroups(p).length > 0;
               // Items without their own price (entrees/drinks that only come with the Lunch Combo) cannot be ordered on their own.
               const unpriced = !(productPrice(p, mode) > 0);
               const blocked = soldOut || unpriced;

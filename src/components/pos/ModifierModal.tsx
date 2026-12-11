@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { X, Plus, Minus } from 'lucide-react';
 import formatCurrency from '../../lib/formatCurrency';
 import { Product } from '../../types';
-import { isMeatGroup } from '../../lib/meatOptions';
+import { getOrderCustomizationGroups, isMeatGroup } from '../../lib/meatOptions';
 
 interface ModifierModalProps {
   isOpen: boolean;
@@ -31,7 +31,7 @@ export default function ModifierModal({ isOpen, product, orderType = 'dine_in', 
   const getOptionPriceAdj = (opt: any) => {
     if (orderType === 'delivery' && opt.price_delivery !== undefined && opt.price_delivery !== null) return Number(opt.price_delivery);
     if (orderType === 'takeaway' && opt.price_takeaway !== undefined && opt.price_takeaway !== null) return Number(opt.price_takeaway);
-    return Number(opt.price_adjustment !== undefined && opt.price_adjustment !== null ? opt.price_adjustment : (opt.price || 0));
+    return Number(opt.price_adjustment !== undefined && opt.price_adjustment !== null ? opt.price_adjustment : (opt.priceAdjustment ?? opt.price ?? 0));
   };
 
   const getProductBasePrice = () => {
@@ -56,15 +56,16 @@ export default function ModifierModal({ isOpen, product, orderType = 'dine_in', 
     });
   };
 
-  const missingRequired = (product.customizations || [])
+  const groups = getOrderCustomizationGroups(product);
+  const missingRequired = groups
     .filter((g: any) => g.required)
     .filter((g: any) => !groupModNames(g).some((m: string) => selectedModifiers.includes(m)))
     .map((g: any) => g.name);
 
-  const meatGroupDef = (product.customizations || []).find((g: any) => isMeatGroup(g));
+  const meatGroupDef = groups.find(isMeatGroup);
   const meatMissing = !!meatGroupDef && !groupModNames(meatGroupDef).some((m: string) => selectedModifiers.includes(m));
   const isLockedGroup = (group: any) => meatMissing && !isMeatGroup(group);
-  const orderedCustomizations = [...(product.customizations || [])].sort((a: any, b: any) => Number(isMeatGroup(b)) - Number(isMeatGroup(a)));
+  const orderedCustomizations = [...groups].sort((a: any, b: any) => Number(isMeatGroup(b)) - Number(isMeatGroup(a)));
 
   const handleAdd = () => {
     if (missingRequired.length > 0) return;
@@ -75,9 +76,9 @@ export default function ModifierModal({ isOpen, product, orderType = 'dine_in', 
 
   const currentDisplayPrice = () => {
     let price = getProductBasePrice();
-    if (product.customizations) {
+    if (groups.length > 0) {
       selectedModifiers.forEach(modName => {
-        product.customizations!.forEach(group => {
+        groups.forEach(group => {
            const opt = group.options.find(o => {
                const priceAdj = getOptionPriceAdj(o);
                return priceAdj > 0 ? `${o.name} (+$${priceAdj.toFixed(2)})` === modName || modName.startsWith(o.name) : o.name === modName;
@@ -164,7 +165,7 @@ export default function ModifierModal({ isOpen, product, orderType = 'dine_in', 
           </div>
 
           {/* Dynamic Modifiers based on product.customizations */}
-          {product.customizations && product.customizations.length > 0 && (
+          {groups.length > 0 && (
             orderedCustomizations.map((group: any, gIdx: number) => (
               <div key={gIdx} className="mb-6">
                 <h3 className="text-[11px] uppercase tracking-wider text-theme-ink-dim mb-4">

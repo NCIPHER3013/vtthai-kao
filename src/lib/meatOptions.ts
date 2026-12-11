@@ -1,3 +1,5 @@
+import { isLunchProduct } from '../../shared/lunchPolicy';
+
 export const MEAT_GROUP = 'Select meat';
 export const EXTRA_GROUP = 'Optional extras';
 export const MEAT_CHOICES = ['Vegetarian / Tofu', 'Chicken', 'Beef', 'Duck', 'Prawn / Seafood'];
@@ -12,6 +14,19 @@ export function isMeatGroup(g: any): boolean {
 
 export function isExtraGroup(g: any): boolean {
   return !!g && (g.name === EXTRA_GROUP || LEGACY_EXTRA.includes(g.name));
+}
+
+export function getOrderCustomizationGroups<T extends { name: string }>(product: {
+  is_lunch_special?: boolean | null;
+  category?: string | null;
+  customizations?: T[] | null;
+}): T[] {
+  const groups = product.customizations ?? [];
+  if (!isLunchProduct(product)) return groups;
+  return groups.filter((group) => {
+    const name = group.name?.trim().toLowerCase();
+    return name !== EXTRA_GROUP.toLowerCase() && !LEGACY_EXTRA.some((extra) => name === extra.toLowerCase());
+  });
 }
 
 export function findMeatIndex(groups: any[]): number {
