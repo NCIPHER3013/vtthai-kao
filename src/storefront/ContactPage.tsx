@@ -4,6 +4,7 @@ import { createReservation, createContact } from '../lib/api';
 
 const PHONE_DISPLAY = '+61 3 9802 1888';
 const PHONE_TEL = 'tel:+61398021888';
+const OPENTABLE_URL = 'https://www.opentable.com.au/r/vermont-thai-vermont-south';
 const ADDRESS = '503A Burwood Hwy, Vermont South VIC 3133, Australia';
 const MAPS_LINK = 'https://www.google.com/maps/search/?api=1&query=503A+Burwood+Hwy+Vermont+South+VIC+3133';
 const MAPS_EMBED = 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d196.88576900245346!2d145.1835198!3d-37.8562586!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x6ad63ee2432dc289%3A0x6d37430b42be8614!2sVermont%20Thai!5e0!3m2!1sth!2sth!4v1781678399366!5m2!1sth!2sth';
@@ -101,8 +102,15 @@ export default function ContactPage() {
         </div>
       </div>
 
-      <div className={`${cardCls} mt-10`}>
+      <div id="book" className={`${cardCls} mt-10 scroll-mt-24`}>
         <div className="text-sm font-semibold">Book a table</div>
+        <a href={OPENTABLE_URL}
+          className="vt-glow mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-[color:var(--vt-accent)] px-5 py-3 text-sm font-bold text-white hover:brightness-110 sm:w-auto">
+          Book with OpenTable <ExternalLink className="h-4 w-4" aria-hidden="true" />
+        </a>
+        <p className="mt-3 text-sm text-[color:var(--vt-muted)]">
+          Check live availability on OpenTable, or request a table below and we’ll call to confirm.
+        </p>
         {bookState === 'done' ? (
           <div className="mt-5 flex flex-col items-center gap-3 py-8 text-center">
             <CheckCircle2 className="h-14 w-14 text-[color:var(--vt-leaf)]" />
