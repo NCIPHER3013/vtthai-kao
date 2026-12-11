@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { X, Minus, Plus } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Check, X, Minus, Plus } from 'lucide-react';
 import type { Product } from '../lib/supabase';
 import { useStorefront } from './StorefrontContext';
 import { getOrderCustomizationGroups, isExtraGroup, isMeatGroup } from '../lib/meatOptions';
@@ -16,6 +16,21 @@ export default function ProductModal({
   variantAvailability: Record<string, boolean>;
   onClose: () => void;
 }) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement;
+    document.body.style.overflow = 'hidden';
+    dialogRef.current?.focus({ preventScroll: true });
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+
   const { mode, addToCart } = useStorefront();
   const imageUrl = productImageUrl(product);
   const baseGroups = useMemo(() => getOrderCustomizationGroups<CustomizationGroupRaw>(product), [product]);
@@ -97,7 +112,10 @@ export default function ProductModal({
   return (
     <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full md:max-w-lg max-h-[88dvh] overflow-y-auto rounded-t-3xl md:rounded-3xl border border-[color:var(--vt-border)] bg-[color:var(--vt-card)] shadow-2xl">
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId}
+        onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}
+        className="relative flex w-full flex-col overflow-hidden outline-none md:max-w-lg max-h-[88dvh] rounded-t-3xl md:rounded-3xl border border-[color:var(--vt-border)] bg-[color:var(--vt-card)] shadow-2xl">
+        <div className="min-h-0 overflow-y-auto overscroll-contain [overflow-anchor:none]">
         <div className="relative aspect-[16/10] overflow-hidden bg-[color:rgba(255,255,255,0.03)]">
           {imageUrl ? (
             <img src={imageUrl} alt={product.name} className="w-full h-full object-cover" />
@@ -118,7 +136,7 @@ export default function ProductModal({
 
         <div className="p-6">
           <div className="flex items-start justify-between gap-3">
-            <h3 className="text-xl font-semibold">{product.name}</h3>
+            <h3 id={titleId} className="text-xl font-semibold">{product.name}</h3>
             <div className="text-lg text-[color:var(--vt-accent)] whitespace-nowrap">{formatAUD(productPrice(product, mode))}</div>
           </div>
           {product.middle_name && <p className="text-sm text-[color:var(--vt-muted)]">{product.middle_name}</p>}
@@ -159,19 +177,21 @@ export default function ProductModal({
                       disabled={soldOutOption || locked || full}
                       aria-pressed={isSelected}
                       onClick={() => toggle(g, o)}
-                      className={`flex items-center justify-between rounded-xl border px-4 py-3 text-sm transition-colors ${
+                      className={`flex items-center justify-between rounded-xl border px-4 py-3 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
                         locked || full
                           ? 'border-[color:var(--vt-border)] opacity-40 cursor-not-allowed'
                           : soldOutOption
                           ? 'border-[color:var(--vt-border)] opacity-40 line-through cursor-not-allowed'
                           : isSelected
-                            ? 'border-[color:var(--vt-accent)] bg-[color:var(--vt-accent-soft)] text-[color:var(--vt-ivory)]'
+                            ? 'border-[#ff898f] bg-[color:var(--vt-accent-soft)] text-[color:var(--vt-ivory)]'
                             : 'border-[color:var(--vt-border)] hover:border-[color:rgba(255,255,255,0.2)]'
                       }`}
                     >
-                      <span>
-                        {o.name}
-                        {soldOutOption && <span className="ml-2 text-[color:var(--vt-chili)] no-underline text-xs">sold out</span>}
+                      <span className="flex min-w-0 items-center gap-2 text-left">
+                        <span aria-hidden="true" className="inline-flex size-4 shrink-0 items-center justify-center">
+                          {isSelected && <Check className="size-4 text-[#ff898f]" />}
+                        </span>
+                        <span>{o.name}{soldOutOption && <span className="ml-2 text-[color:var(--vt-chili)] no-underline text-xs">sold out</span>}</span>
                       </span>
                       {extra !== 0 && <span className="text-[color:var(--vt-muted)]">+{formatAUD(extra)}</span>}
                     </button>
@@ -181,7 +201,9 @@ export default function ProductModal({
             </div>
           ))}
 
-          <div className="sticky bottom-0 -mx-6 mt-8 flex items-center gap-3 border-t border-[color:var(--vt-border)] bg-[color:var(--vt-card)] px-6 py-4">
+        </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-3 border-t border-[color:var(--vt-border)] bg-[color:var(--vt-card)] px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <div className="flex items-center gap-3 rounded-xl border border-[color:var(--vt-border)] px-3 py-3">
               <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="Decrease">
                 <Minus className="w-4 h-4" />
@@ -203,7 +225,6 @@ export default function ProductModal({
             >
               {canAdd ? `Add to cart · ${formatAUD(unitPrice * qty)}` : 'Select required options'}
             </button>
-          </div>
         </div>
       </div>
     </div>

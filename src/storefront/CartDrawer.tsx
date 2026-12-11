@@ -245,7 +245,7 @@ export default function CartDrawer() {
   return (
     <div className="fixed inset-0 z-50">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={close} />
-      <aside className="vt-slide-in absolute right-0 top-0 h-full w-full max-w-md border-l border-[color:var(--vt-border)] bg-[color:var(--vt-bg)] flex flex-col shadow-2xl">
+      <aside className="absolute right-0 top-0 h-full w-full max-w-md min-w-0 overflow-x-clip border-l border-[color:var(--vt-border)] bg-[color:var(--vt-bg)] flex flex-col shadow-2xl">
         <div className="flex items-center justify-between border-b border-[color:var(--vt-border)] px-5 py-4">
           <div className="font-semibold">
             {step === 'cart' && 'Your cart'}
@@ -385,7 +385,7 @@ export default function CartDrawer() {
                   )}
                   <div className="flex justify-between font-semibold">
                     <span>Total</span>
-                    <span>{formatAUD(total)}</span>
+                    <span className="shrink-0 whitespace-nowrap tabular-nums">{formatAUD(total)}</span>
                   </div>
                   {checkoutProblem && <p role="status" className="pt-2 text-sm text-amber-300">{checkoutProblem}</p>}
                   <button
@@ -483,7 +483,7 @@ export default function CartDrawer() {
             <div className="border-t border-[color:var(--vt-border)] px-5 py-4">
               <div className="flex justify-between font-semibold text-sm mb-3">
                 <span>Total</span>
-                <span>{formatAUD(total)}</span>
+                <span className="shrink-0 whitespace-nowrap tabular-nums">{formatAUD(total)}</span>
               </div>
               <button
                 type="button"
