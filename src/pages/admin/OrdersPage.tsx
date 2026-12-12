@@ -3,6 +3,7 @@ import { Search, Receipt, RotateCcw, Eye, X, AlertTriangle, Loader2, CheckCircle
 import { acceptOnlinePickup, fetchOrders as apiFetchOrders, updateOrderStatus as apiUpdateOrderStatus, type OrderWithItems } from '../../lib/api/orders';
 import { DbError } from '../../lib/api/errors';
 import { format } from 'date-fns';
+import { onlineOrderBadge } from '../../lib/onlineOrderBadge';
 import { formatScheduled, SHOP_TIMEZONE } from '../../lib/onlineOrdering';
 import formatCurrency from '../../lib/formatCurrency';
 import { useSettings } from '../../hooks/useSettings';
@@ -251,8 +252,8 @@ export default function OrdersPage() {
                     <td className="py-5 px-4 text-base text-theme-accent font-bold font-mono tracking-tight">{formatCurrency(order.total)}</td>
                     <td className="py-5 px-4 text-xs text-theme-ink-dim uppercase font-bold tracking-wider">{order.payment_method}</td>
                     <td className="py-5 px-4">
-                      <span className={`text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 border rounded-full ${getStatusColor(order.status)}`}>
-                        {order.status || 'Completed'}
+                      <span className={`text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 border rounded-full ${onlineOrderBadge(order) === 'Accepted' ? 'text-blue-400 bg-blue-400/10 border-blue-400/30' : getStatusColor(order.status)}`}>
+                        {onlineOrderBadge(order) ?? (order.status || 'Completed')}
                       </span>
                     </td>
                     <td className="py-5 px-4 text-right">
